@@ -56,9 +56,6 @@ async function build() {
   if (!content.user?.fullName || !content.user.username) {
     throw new Error("Sanity has no user document with a full name and a username.");
   }
-  if (!content.pages.some(({ sections }) => sections?.length)) {
-    throw new Error("Sanity has no visible page with sections.");
-  }
   if (!activity.contributions?.length || !activity.hasProjects) {
     throw new Error("The portfolio returned no contributions, or none split by repository.");
   }

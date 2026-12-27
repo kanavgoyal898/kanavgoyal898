@@ -32,8 +32,9 @@ function drawIcon({ data, isDark }: Icon, x: number, y: number, size: number, th
   return `<image href="${escape(data)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size}" height="${size}"${filter}/>`;
 }
 
-function drawEyebrow(text: string, padding: number, fill: string) {
-  return drawLine(text.toUpperCase(), padding, padding + 9, { fill, font: "label", size: 11, tracking: 0.1 });
+function drawEyebrow(text: string, padding: number, maxWidth: number, fill: string) {
+  const style: TextStyle = { fill, font: "label", size: 11, tracking: 0.1 };
+  return drawLines(wrapText(text.toUpperCase(), maxWidth, style, 1), padding, padding + 9, 0, style);
 }
 
 /** The name and an introduction, with the blob as the only color of the page. */
@@ -87,7 +88,7 @@ export function drawProfile(
 export function drawLink({ icons, shortText, text }: { icons?: Record<Theme, Icon>; shortText: string; text: string }): Draw {
   return (theme, width, minHeight) => {
     const { foreground, muted, secondary } = THEMES[theme];
-    const isTiny = width < 90;
+    const isTiny = width < 100;
     const height = Math.max(minHeight, isTiny ? 58 : 52);
     const surface = drawSurface(width, height, secondary);
     if (isTiny) {
@@ -138,7 +139,7 @@ export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: st
     return {
       body: [
         drawSurface(width, height, secondary),
-        role.eyebrow ? drawEyebrow(role.eyebrow, padding, muted) : "",
+        role.eyebrow ? drawEyebrow(role.eyebrow, padding, inner, muted) : "",
         drawLines(headingLines, padding, titleY - 25 - (headingLines.length - 1) * 26, 26, heading),
         role.isCurrent
           ? `<g transform="translate(${padding + 5} ${titleY - 5})"><circle class="ping" r="4" fill="${accent}"/><circle r="4" fill="${accent}"/></g>`
@@ -182,7 +183,7 @@ export function drawLogos({ eyebrow, logos }: { eyebrow?: string; logos: Icon[] 
       drawIcon(logo, padding + (index % columns) * pitchX, top + Math.floor(index / columns) * pitchY, LOGO.size, theme, true),
     );
 
-    return { body: drawSurface(width, height, secondary) + (eyebrow ? drawEyebrow(eyebrow, padding, muted) : "") + drawn.join(""), height };
+    return { body: drawSurface(width, height, secondary) + (eyebrow ? drawEyebrow(eyebrow, padding, inner, muted) : "") + drawn.join(""), height };
   };
 }
 
@@ -207,9 +208,10 @@ export function drawActivity(
     const text: TextStyle = { fill: muted, font: "label", size: 13 };
     const city = skyline(theme, isNarrow ? NARROW_WEEKS : undefined);
     const scale = inner / city.width;
+    const captionLines = isNarrow ? wrapText("The last six months", inner, text) : wrapText(caption, 320, text);
+    const eyebrowWidth = isNarrow ? inner : inner - Math.max(...captionLines.map((line) => measure(line, text))) - 20;
     const numberY = padding + (eyebrow ? 66 : 36);
     const beside = padding + measure(total, number) + 12;
-    const captionLines = isNarrow ? wrapText("The last six months", inner, text) : wrapText(caption, 320, text);
     // Clear of the comma in the number, which hangs below the line.
     const top = numberY + (isNarrow ? 60 : 30);
     const height = Math.max(minHeight, top + city.height * scale + padding - (isNarrow ? 4 : 12));
@@ -217,7 +219,7 @@ export function drawActivity(
     return {
       body: [
         drawSurface(width, height, secondary),
-        eyebrow ? drawEyebrow(eyebrow, padding, muted) : "",
+        eyebrow ? drawEyebrow(eyebrow, padding, eyebrowWidth, muted) : "",
         drawLine(total, padding, numberY, number),
         isNarrow
           ? drawLines([unit, ...captionLines], padding, numberY + 26, 18, text)

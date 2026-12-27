@@ -27,6 +27,9 @@ export function drawLine(text: string, x: number, y: number, style: TextStyle, a
   const letters: string[] = [];
   // At this size one font unit is one pixel, so positions are whole numbers. The group scales them down.
   font.forEachGlyph(text, 0, 0, font.unitsPerEm, { letterSpacing: style.tracking ?? 0 }, (glyph, glyphX) => {
+    if (glyph.index === 0) {
+      throw new Error(`The fonts have no letter for a character in "${text}".`);
+    }
     if (glyph.path.commands.length) {
       letters.push(`<use href="#${style.font}-${glyph.index}" x="${Math.round(glyphX)}"/>`);
     }

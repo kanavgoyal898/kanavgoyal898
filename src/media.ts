@@ -8,7 +8,7 @@ import { isDarkLogo } from "./logo-tone.ts";
 import type { Content } from "./types.ts";
 
 const REQUEST_TIMEOUT_MS = 30_000;
-const IMAGE_TYPE = /^image\/(gif|jpeg|png|svg\+xml|webp)$/;
+const IMAGE_TYPE = /^image\/(gif|jpeg|png|svg\+xml)$/;
 // Answers that a later try can change: a timeout, too many requests and errors of the server.
 const isTemporary = (status: number) => status === 408 || status === 429 || status >= 500;
 
@@ -47,7 +47,7 @@ async function fetchLogo(url: string): Promise<Icon> {
   const response = await download(url);
   const type = response.headers.get("content-type")?.split(";")[0].trim().toLowerCase() ?? "";
   if (!IMAGE_TYPE.test(type)) {
-    throw new UnusableFileError("it is not a GIF, JPEG, PNG, SVG or WebP image.");
+    throw new UnusableFileError("it is not a GIF, JPEG, PNG or SVG image.");
   }
   const data = toDataUri(type, new Uint8Array(await response.arrayBuffer()));
   return { data, isDark: isDark(data) };

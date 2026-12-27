@@ -289,5 +289,43 @@ test("a logo that is gone or not a known image type is left out", async (t) => {
   assert.equal(await load(withType("image/svg+xml; charset=utf-8")), 1);
   assert.equal(await load(() => new Response("", { status: 404 })), 0);
   assert.equal(await load(withType("text/html")), 0);
+  assert.equal(await load(withType("image/webp")), 0, "resvg cannot read it, so its tone is unknown");
   assert.equal(await load(withType('image/svg+xml" x="1')), 0);
+});
+
+test("text the fonts cannot show stops the build with a message that names it", () => {
+  assert.throws(() => render({ song: { title: "봄날", URL: "https://open.spotify.com/track/1" } }), /no letter .*봄날/);
+});
+
+test("on a phone a link in a row of three shows its whole name", () => {
+  const width = (LAYOUTS[0].width - 2 * LAYOUTS[0].gap) / 3;
+  assert.equal(drawLink({ icons: { dark: { data: "data:," }, light: { data: "data:," } }, shortText: "Instagram", text: "Instagram" })("light", width, 0).body.match(/<use /g)?.length, 9);
+});
+
+test("a page without a profile is not published", () => {
+  assert.throws(() => render({ pages: [{ name: "Shelf", sections: [{ type: "books" }] }] }), /profile section/);
+});
+
+test("an experience without an organization and a song without a title are left out", () => {
+  const experiences = [{ roles: [{ current: true, title: "Ghost" }] }] as unknown as Content["experiences"];
+  const song = { artist: "Someone", URL: "https://open.spotify.com/track/1" } as Content["song"];
+
+  assert.doesNotMatch(render({ experiences, song }).readme, /Ghost|Someone|undefined/);
+});
+
+test("without a current role the newest one is shown, whatever the order in Sanity", () => {
+  const roles = [{ endYear: 2023, startYear: 2022, title: "Tutor" }, { endMonth: 5, endYear: 2025, startYear: 2023, title: "Engineer" }, { endMonth: 2, endYear: 2025, startYear: 2024, title: "Intern" }];
+
+  assert.match(render({ experiences: [{ organization: "Lab", roles }] }).readme, /Engineer, Lab/);
+});
+
+test("typographic and numeric codes become characters", () => {
+  assert.deepEqual(toParagraphs("It&rsquo;s me &mdash; &#8217;&#x27;&apos;"), ["It’s me — ’''"]);
+});
+
+test("a long section title stays inside its tile", () => {
+  const eyebrow = "My whole year on GitHub in contributions";
+  const countLetters = (width: number) => drawLogos({ eyebrow, logos: [{ data: "data:," }] })("light", width, 0).body.match(/<use /g)!.length;
+
+  assert.ok(countLetters(255) < countLetters(844));
 });

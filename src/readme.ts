@@ -18,7 +18,15 @@ const NOTICE =
 type Input = { activity: Activity; content: Content; media: Media; today: string };
 type Context = Input & { labels: SiteLabels; section: Section };
 
-const ENTITIES: Record<string, string> = { amp: "&", gt: ">", lt: "<", nbsp: " ", quot: '"' };
+const ENTITIES: Record<string, string> = {
+  amp: "&", apos: "'", gt: ">", hellip: "…", ldquo: "“", lsquo: "‘", lt: "<", mdash: "—", nbsp: " ", ndash: "–", quot: '"', rdquo: "”", rsquo: "’",
+};
+
+function decodeEntity(entity: string, name: string) {
+  const [, hex, decimal] = name.match(/^#(?:x([\da-f]{1,5})|(\d{1,6}))$/i) ?? [];
+  return hex || decimal ? String.fromCodePoint(hex ? parseInt(hex, 16) : Number(decimal)) : (ENTITIES[name] ?? entity);
+}
+
 const joinText = (parts: (string | undefined)[], separator = ", ") => parts.filter(Boolean).join(separator);
 
 /** Turns text with basic HTML from Sanity into plain paragraphs. */
@@ -30,7 +38,7 @@ export function toParagraphs(html = "") {
         // The end of a line or a block separates words, other tags do not.
         .replace(/<br\b[^>]*>|<\/(?:li|div|h\d)>/gi, " ")
         .replace(/<[^>]*>/g, "")
-        .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "'")
+        .replace(/&(#?\w+);/g, decodeEntity)
         .replace(/\s+/g, " ")
         .trim(),
     )
@@ -69,7 +77,7 @@ function getProfileTiles({ content: { socials, song, user }, labels, media, sect
       .filter(({ name, URL }) => name && URL && URL.toLowerCase().replace(/\/$/, "") !== profileUrl)
       .map(({ className, name, URL }) => toLink(name, URL, className)),
     ...mails.filter(({ address }) => address).map(({ address }) => toLink(address, `mailto:${address}`, LINK_ICONS.mail, "Email")),
-    ...(song ? [toLink(joinText([section.title, song.title, song.artist && `by ${song.artist}`], " "), song.URL, song.className ?? LINK_ICONS.song, song.title)] : []),
+    ...(song?.title ? [toLink(joinText([section.title, song.title, song.artist && `by ${song.artist}`], " "), song.URL, song.className ?? LINK_ICONS.song, song.title)] : []),
   ];
 }
 
@@ -94,11 +102,17 @@ function getRoleTile(role: Role, organization: string, { labels, section }: Cont
   };
 }
 
+/** A number that grows with the month a role ended. */
+function getTime({ endMonth = 0, endYear = 0 }: Role) {
+  return endYear * 12 + endMonth;
+}
+
 /** The current roles, or the latest one. */
 function getRoleTiles(context: Context): Tile[] {
-  const roles = context.content.experiences.flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
+  const roles = context.content.experiences.filter(({ organization }) => organization).flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
   const current = roles.filter(({ role }) => role.current);
-  return (current.length ? current : roles.slice(0, 1)).map(({ organization, role }) => getRoleTile(role, organization, context));
+  const newest = roles.toSorted((a, b) => getTime(b.role) - getTime(a.role)).slice(0, 1);
+  return (current.length ? current : newest).map(({ organization, role }) => getRoleTile(role, organization, context));
 }
 
 function getActivityTiles({ activity: { contributions, totalContributions }, section }: Context): Tile[] {
@@ -180,6 +194,9 @@ export function renderReadme(input: Input) {
   const tiles = input.content.pages.flatMap(({ sections = [] }) =>
     sections.flatMap((section) => (Object.hasOwn(SECTIONS, section.type) ? SECTIONS[section.type]({ ...input, labels, section }) : [])),
   );
+  if (!tiles.some(({ kind }) => kind === "profile")) {
+    throw new Error("No visible page in Sanity has a profile section.");
+  }
   // One paragraph without any space inside, because a space would push the tiles apart.
   const grid = arrange(tiles).flat().map(renderCell).join("");
 
