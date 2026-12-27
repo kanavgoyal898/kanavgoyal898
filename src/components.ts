@@ -1,4 +1,5 @@
 import { THEMES, type Theme } from "./colors.ts";
+import { escape } from "./html.ts";
 import { defineGlyphs, drawLine, drawLines, measure, type TextStyle, wrapText } from "./text.ts";
 
 const RADIUS = 8;
@@ -28,7 +29,7 @@ function drawArrow(x: number, y: number, color: string) {
 function drawIcon({ data, isDark }: Icon, x: number, y: number, size: number, theme: Theme, isGray = false) {
   const filters = [isGray ? "grayscale(1)" : "", isDark && theme === "dark" ? "invert(1)" : ""].filter(Boolean).join(" ");
   const filter = filters ? ` style="filter:${filters}"` : "";
-  return `<image href="${data}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size}" height="${size}"${filter}/>`;
+  return `<image href="${escape(data)}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size}" height="${size}"${filter}/>`;
 }
 
 function drawEyebrow(text: string, padding: number, fill: string) {
@@ -126,10 +127,13 @@ export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: st
     const meta: TextStyle = { fill: muted, font: "label", size: 12 };
     const headingLines = wrapText(role.organization, inner, heading);
     const metaLines = wrapText(role.meta.join(" · "), inner, meta);
-    const text = (headingLines.length - 1) * 26 + 26 + metaLines.length * 18;
+    const titleStyle: TextStyle = { fill: foreground, font: "label", size: 14 };
+    const titleLeft = padding + (role.isCurrent ? 18 : 0);
+    const titleLines = wrapText(role.title, width - padding - titleLeft, titleStyle);
+    const text = (headingLines.length - 1) * 26 + 26 + (titleLines.length - 1) * 19 + metaLines.length * 18;
     const height = Math.max(minHeight, padding + 48 + text + padding - 2);
     const metaY = height - padding - 3 - (metaLines.length - 1) * 18;
-    const titleY = metaY - 21;
+    const titleY = metaY - 21 - (titleLines.length - 1) * 19;
 
     return {
       body: [
@@ -139,7 +143,7 @@ export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: st
         role.isCurrent
           ? `<g transform="translate(${padding + 5} ${titleY - 5})"><circle class="ping" r="4" fill="${accent}"/><circle r="4" fill="${accent}"/></g>`
           : "",
-        drawLine(role.title, padding + (role.isCurrent ? 18 : 0), titleY, { fill: foreground, font: "label", size: 14 }),
+        drawLines(titleLines, titleLeft, titleY, 19, titleStyle),
         drawLines(metaLines, padding, metaY, 18, meta),
       ].join(""),
       css: ".ping{opacity:0}@media (prefers-reduced-motion:no-preference){.ping{animation:ping 2s cubic-bezier(0,0,.2,1) infinite}}@keyframes ping{from{opacity:.6}80%,to{opacity:0;transform:scale(2.4)}}",

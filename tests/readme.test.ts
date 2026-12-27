@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawLink, drawLogos, getLogoColumns } from "../src/components.ts";
+import { drawLink, drawLogos, drawRole, getLogoColumns } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
 import { arrange, drawCell, LAYOUTS, type Tile } from "../src/layout.ts";
-import { isDark, type Media } from "../src/media.ts";
+import { fetchMedia, isDark, type Media } from "../src/media.ts";
 import { link, renderReadme, toParagraphs } from "../src/readme.ts";
 import { measure, wrapText } from "../src/text.ts";
 import type { Activity, Content } from "../src/types.ts";
@@ -243,4 +243,51 @@ test("a word that is too long for its tile is cut", () => {
   assert.match(line, /^neetcode.*…$/);
   assert.ok(measure(line, style) <= 80);
   assert.deepEqual(wrapText("arX", 80, style, 1), ["arX"]);
+});
+
+test("a single line break in the biography keeps the words apart", () => {
+  assert.deepEqual(toParagraphs("Hello there.<br>Second line"), ["Hello there. Second line"]);
+  assert.deepEqual(toParagraphs("<ul><li>One</li><li>Two</li></ul>"), ["One Two"]);
+});
+
+test("incomplete entries in Sanity are left out", () => {
+  const socials = [{ URL: "https://no-name.dev" }, { name: "No address" }, { name: "LinkedIn", URL: "https://linkedin.com/in/me" }] as Content["socials"];
+  const user = { ...content.user!, mails: [{ type: "work" }, { address: "me@x.dev" }] } as Content["user"];
+  const experiences = [{ organization: "Lab", roles: [{ current: true }] }] as Content["experiences"];
+  const { readme } = render({ experiences, socials, user });
+
+  assert.doesNotMatch(readme, /undefined|no-name|No address|Lab/);
+  assert.ok(readme.includes('alt="LinkedIn"') && readme.includes("mailto:me@x.dev"));
+});
+
+test("a long job title gets a second line instead of leaving its tile", () => {
+  const draw = (title: string) => drawRole({ isCurrent: true, meta: ["2026"], organization: "Lab", title })("light", 255, 0);
+
+  assert.ok(draw("Senior Software Development Engineer").height > draw("Intern").height);
+});
+
+const LOGO_ANSWER = '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"/>';
+/** Answers every request for an icon, and requests for the logo as given. */
+const answer = (logo: () => Response) => async (url: string | URL) => (String(url) === LOGO_URL ? logo() : new Response(LOGO_ANSWER));
+
+test("an outage of an image host stops the build, so the last good page stays", async (t) => {
+  t.mock.method(globalThis, "fetch", answer(() => new Response("", { status: 503 })));
+  await assert.rejects(fetchMedia(content), /cpp\.svg.*503/);
+
+  t.mock.method(globalThis, "fetch", answer(() => { throw new TypeError("fetch failed"); }));
+  await assert.rejects(fetchMedia(content), /cpp\.svg.*fetch failed/);
+});
+
+test("a logo that is gone or not a known image type is left out", async (t) => {
+  t.mock.method(console, "warn", () => {});
+  const load = async (logo: () => Response) => {
+    t.mock.method(globalThis, "fetch", answer(logo));
+    return (await fetchMedia(content)).logos.size;
+  };
+  const withType = (type: string) => () => new Response(LOGO_ANSWER, { headers: { "content-type": type } });
+
+  assert.equal(await load(withType("image/svg+xml; charset=utf-8")), 1);
+  assert.equal(await load(() => new Response("", { status: 404 })), 0);
+  assert.equal(await load(withType("text/html")), 0);
+  assert.equal(await load(withType('image/svg+xml" x="1')), 0);
 });

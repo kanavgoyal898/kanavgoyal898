@@ -27,6 +27,8 @@ export function toParagraphs(html = "") {
     .split(/(?:<br\s*\/?>\s*){2,}|<\/p>/i)
     .map((part) =>
       part
+        // The end of a line or a block separates words, other tags do not.
+        .replace(/<br\b[^>]*>|<\/(?:li|div|h\d)>/gi, " ")
         .replace(/<[^>]*>/g, "")
         .replace(/&(amp|lt|gt|quot|#39|nbsp);/g, (_, name: string) => ENTITIES[name] ?? "'")
         .replace(/\s+/g, " ")
@@ -64,9 +66,9 @@ function getProfileTiles({ content: { socials, song, user }, labels, media, sect
     ...(resumeUrl ? [toLink(labels.resume, resumeUrl, LINK_ICONS.resume)] : []),
     // The reader is already on GitHub.
     ...socials
-      .filter(({ URL }) => URL && URL.toLowerCase().replace(/\/$/, "") !== profileUrl)
+      .filter(({ name, URL }) => name && URL && URL.toLowerCase().replace(/\/$/, "") !== profileUrl)
       .map(({ className, name, URL }) => toLink(name, URL, className)),
-    ...mails.map(({ address }) => toLink(address, `mailto:${address}`, LINK_ICONS.mail, "Email")),
+    ...mails.filter(({ address }) => address).map(({ address }) => toLink(address, `mailto:${address}`, LINK_ICONS.mail, "Email")),
     ...(song ? [toLink(joinText([section.title, song.title, song.artist && `by ${song.artist}`], " "), song.URL, song.className ?? LINK_ICONS.song, song.title)] : []),
   ];
 }
@@ -94,7 +96,7 @@ function getRoleTile(role: Role, organization: string, { labels, section }: Cont
 
 /** The current roles, or the latest one. */
 function getRoleTiles(context: Context): Tile[] {
-  const roles = context.content.experiences.flatMap(({ organization, roles = [] }) => roles.map((role) => ({ organization, role })));
+  const roles = context.content.experiences.flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
   const current = roles.filter(({ role }) => role.current);
   return (current.length ? current : roles.slice(0, 1)).map(({ organization, role }) => getRoleTile(role, organization, context));
 }
