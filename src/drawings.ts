@@ -84,6 +84,9 @@ export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.cei
     // The drawing starts at the highest roof.
     body: `<g transform="translate(0 ${(-top).toFixed(1)})">${labels.join("")}${city.join("")}</g>`,
     css: styles.join(""),
+    /** The highest roof at or after x. */
+    getRoof: (fromX: number) =>
+      Math.min(height, ...buildings.filter(({ right }) => Number(right.split(",")[0]) >= fromX).map(({ roofY }) => roofY)) - top,
     height: height - top,
     width,
   };

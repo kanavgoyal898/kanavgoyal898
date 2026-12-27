@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawLink, drawLogos, drawRole, getLogoColumns } from "../src/components.ts";
+import { drawActivity, drawLink, drawLogos, drawRole, getLogoColumns } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
 import { arrange, drawCell, LAYOUTS, type Tile } from "../src/layout.ts";
 import { fetchMedia, isDark, type Media } from "../src/media.ts";
@@ -202,6 +202,10 @@ test("a link has a shorter text and no arrow where the space is small", () => {
 test("logos fill their rows", () => {
   assert.equal(getLogoColumns(39, 372), 13);
   assert.equal(getLogoColumns(12, 240), 6);
+  for (let count = 1; count <= 120; count++) {
+    // As few rows as fit, so one more skill never adds more than one row.
+    assert.equal(Math.ceil(count / getLogoColumns(count, 372)), Math.ceil(count / 13), `${count} logos`);
+  }
 });
 
 test("only a dark logo is inverted, and only in the dark theme", () => {
@@ -328,4 +332,15 @@ test("a long section title stays inside its tile", () => {
   const countLetters = (width: number) => drawLogos({ eyebrow, logos: [{ data: "data:," }] })("light", width, 0).body.match(/<use /g)!.length;
 
   assert.ok(countLetters(255) < countLetters(844));
+});
+
+test("the skyline stays below the count at the right, however high its last buildings are", () => {
+  for (const roof of [0, 40, 200]) {
+    const skyline = () => ({ body: "<city/>", getRoof: () => roof, height: 260, width: 500 });
+    const { body } = drawActivity({ caption: "c", skyline, total: "9", unit: "u" })("light", 844, 0);
+    const [, top, scale] = body.match(/translate\([\d.]+ ([\d.]+)\) scale\(([\d.]+)\)"><city/)!.map(Number);
+    const lowestLine = Math.max(...[...body.matchAll(/translate\((\d[\d.]*) ([\d.]+)\) scale/g)].filter(([, x]) => Number(x) > 600).map(([, , y]) => Number(y)));
+
+    assert.ok(top + roof * scale >= lowestLine + 10, `roof at ${roof}`);
+  }
 });
