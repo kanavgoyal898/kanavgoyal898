@@ -207,19 +207,20 @@ export function drawActivity(
     const text: TextStyle = { fill: muted, font: "label", size: 13 };
     const city = skyline(theme, isNarrow ? NARROW_WEEKS : undefined);
     const scale = inner / city.width;
-    const numberY = padding + (eyebrow ? 58 : 36);
+    const numberY = padding + (eyebrow ? 66 : 36);
     const beside = padding + measure(total, number) + 12;
     const captionLines = isNarrow ? wrapText("The last six months", inner, text) : wrapText(caption, 320, text);
-    const top = numberY + (isNarrow ? 50 : 6);
+    // Clear of the comma in the number, which hangs below the line.
+    const top = numberY + (isNarrow ? 60 : 30);
     const height = Math.max(minHeight, top + city.height * scale + padding - (isNarrow ? 4 : 12));
 
     return {
       body: [
         drawSurface(width, height, secondary),
         eyebrow ? drawEyebrow(eyebrow, padding, muted) : "",
-        drawLine(total, padding - 2, numberY, number),
+        drawLine(total, padding, numberY, number),
         isNarrow
-          ? drawLines([unit, ...captionLines], padding, numberY + 22, 18, text)
+          ? drawLines([unit, ...captionLines], padding, numberY + 26, 18, text)
           : drawLine(unit, beside, numberY, { ...text, size: 15 }) +
             captionLines.map((line, index) => drawLine(line, width - padding, padding + 10 + index * 18, text, "end")).join(""),
         `<g transform="translate(${padding} ${top}) scale(${scale.toFixed(4)})">${city.body}</g>`,
