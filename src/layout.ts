@@ -3,8 +3,8 @@ import type { Draw, Drawing } from "./components.ts";
 
 /** Panels share one picture, because side by side on a desktop they are below each other on a phone. Links are small. */
 export type Tile = { alt: string; draw: Draw; kind: string; size: "full" | "link" | "panel"; url?: string };
-/** One picture. A row has count of them, each as wide as the others, so its size can be a percentage of the page. */
-export type Cell = { count: number; index: number; tiles: Tile[] };
+/** One picture. It spans some columns of its row, so its size can be a percentage of the page. */
+export type Cell = { columns: number; row: Cell[]; span: number; start: number; tiles: Tile[] };
 export type Layout = { gap: number; maxWindow?: number; width: number };
 
 const LINKS_PER_ROW = 4;
@@ -19,13 +19,28 @@ export const LAYOUTS: Layout[] = [
 // The height of a tile is the same in both themes.
 const ANY_THEME: Theme = "light";
 
+/** Places tiles side by side. The spans add up to all columns. */
+function toRow(stacks: Tile[][], spans: number[]) {
+  const columns = spans.reduce((sum, span) => sum + span, 0);
+  const row: Cell[] = [];
+  let start = 0;
+  stacks.forEach((tiles, index) => {
+    row.push({ columns, row, span: spans[index], start, tiles });
+    start += spans[index];
+  });
+  return row;
+}
+
+// The last links are wider when there are fewer than four, so the gaps of all rows are on the same four columns.
+const SPANS = [[], [4], [2, 2], [1, 1, 2], [1, 1, 1, 1]];
+
 /** Rows of up to four links, without a single one at the end of several. */
 function toLinkRows(tiles: Tile[]) {
   const rows: Cell[][] = [];
   for (let start = 0; start < tiles.length; ) {
     const left = tiles.length - start;
     const count = left === LINKS_PER_ROW + 1 ? LINKS_PER_ROW - 1 : Math.min(left, LINKS_PER_ROW);
-    rows.push(tiles.slice(start, start + count).map((tile, index) => ({ count, index, tiles: [tile] })));
+    rows.push(toRow(tiles.slice(start, start + count).map((tile) => [tile]), SPANS[count]));
     start += count;
   }
   return rows;
@@ -34,10 +49,9 @@ function toLinkRows(tiles: Tile[]) {
 /** Panels come first and the full tiles stand between two groups of links, which gives the page its rhythm. */
 export function arrange(tiles: Tile[]): Cell[][] {
   const pick = (size: Tile["size"]) => tiles.filter((tile) => tile.size === size);
-  const toRow = (shown: Tile[]) => [{ count: 1, index: 0, tiles: shown }];
   const panels = pick("panel");
   const links = toLinkRows(pick("link"));
-  return [...(panels.length ? [toRow(panels)] : []), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([tile])), ...links.slice(1)];
+  return [...(panels.length ? [toRow([panels], [1])] : []), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([[tile]], [1])), ...links.slice(1)];
 }
 
 /** Draws tiles below each other and spreads the spare height over them. */
@@ -68,13 +82,19 @@ function drawColumns([first, ...others]: Tile[], theme: Theme, width: number, ga
   return { body: `${left.body}<g transform="translate(${column + gap} 0)">${right.body}</g>`, css: `${left.css}${right.css}`, height };
 }
 
+function drawTiles({ columns, span, tiles }: Cell, { gap, width }: Layout, theme: Theme, minHeight = 0) {
+  const tileWidth = ((width + gap) / columns) * span - gap;
+  return tiles.length > 1 && width >= MIN_WIDTH_FOR_COLUMNS
+    ? drawColumns(tiles, theme, tileWidth, gap)
+    : drawStack(tiles, theme, tileWidth, gap, minHeight);
+}
+
 /** The picture of a cell. It holds its part of the gaps, so pictures stand side by side without space between them. */
-export function drawCell({ count, index, tiles }: Cell, { gap, width }: Layout, theme: Theme): Drawing & { width: number } {
-  const tileWidth = (width - (count - 1) * gap) / count;
-  const { body, css, height } =
-    tiles.length > 1 && width >= MIN_WIDTH_FOR_COLUMNS
-      ? drawColumns(tiles, theme, tileWidth, gap)
-      : drawStack(tiles, theme, tileWidth, gap);
-  const offset = (index * gap) / count;
-  return { body: offset ? `<g transform="translate(${offset} 0)">${body}</g>` : body, css, height: Math.ceil(height) + gap, width: width / count };
+export function drawCell(cell: Cell, layout: Layout, theme: Theme): Drawing & { width: number } {
+  const { columns, row, span, start } = cell;
+  const { gap, width } = layout;
+  const rowHeight = Math.ceil(Math.max(...row.map((other) => drawTiles(other, layout, ANY_THEME).height)));
+  const { body, css } = drawTiles(cell, layout, theme, rowHeight);
+  const offset = (start * gap) / columns;
+  return { body: offset ? `<g transform="translate(${offset} 0)">${body}</g>` : body, css, height: rowHeight + gap, width: (width / columns) * span };
 }

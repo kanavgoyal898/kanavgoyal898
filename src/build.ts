@@ -62,7 +62,7 @@ async function build() {
 
   // The Swedish locale formats dates as YYYY-MM-DD.
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: content.user.timeZone ?? "UTC" });
-  const { drawings, readme } = renderReadme({ activity, content, media: await fetchMedia(content), today });
+  const { drawings, readme } = renderReadme({ activity, content, media: await fetchMedia(content), siteUrl, today });
 
   await mkdir(ASSETS_FOLDER, { recursive: true });
   const stale = (await readdir(ASSETS_FOLDER)).filter((file) => file.endsWith(".svg") && !drawings.has(file));

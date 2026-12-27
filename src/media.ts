@@ -16,7 +16,7 @@ const isTemporary = (status: number) => status === 408 || status === 429 || stat
 class UnusableFileError extends Error {}
 const SAMPLE_SIZE = 32;
 /** Icons of links that have none in Sanity. */
-export const LINK_ICONS = { mail: "fa-solid fa-envelope", resume: "fa-solid fa-file-arrow-down", song: "fa-brands fa-spotify" };
+export const LINK_ICONS = { mail: "fa-solid fa-envelope", resume: "fa-solid fa-file-arrow-down", site: "fa-solid fa-globe", song: "fa-brands fa-spotify" };
 
 /** Everything that must be downloaded, because an SVG shown as an image cannot load other files. */
 export type Media = {
