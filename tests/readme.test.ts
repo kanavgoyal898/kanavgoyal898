@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawChips } from "../src/components.ts";
+import { drawChips, toBalancedRows } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
-import { arrange, PAGE_WIDTH, type Tile } from "../src/layout.ts";
+import { arrange, drawCell, type Layout, type Tile, WIDTHS } from "../src/layout.ts";
 import { isDark, type Media } from "../src/media.ts";
 import { link, renderReadme, toParagraphs } from "../src/readme.ts";
 import { measure, wrapText } from "../src/text.ts";
@@ -97,15 +97,14 @@ test("the page shows every section of every page in the order from Sanity", () =
     '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
     '<a href="mailto:me@x.dev">',
-    'alt="On repeat Somebody Else"',
+    'alt="me@x.dev"',
+    'alt="On repeat Somebody Else by The 1975"',
     '<a href="https://optum.com">',
     'alt="Associate, Optum, Jul 2026 – Present, Bangalore. Built pipelines"',
     "Languages: C++, Maths",
     "1,006 contributions",
-    '<a href="https://github.com/me/dss">',
-    'alt="dss: 1 day"',
-    'alt="Summer School, Finalist, 2025"',
     "Bachelors, NIT, Score: 8.7, 2022 – 2026",
+    'alt="Summer School, Finalist, 2025"',
     '<a href="https://t.dev">',
     'alt="PyCon, A talk"',
   ]) {
@@ -114,6 +113,7 @@ test("the page shows every section of every page in the order from Sanity", () =
     position = found;
   }
   assert.ok(!readme.includes("undefined"));
+  assert.ok(!readme.includes("dss"), "repositories are not listed");
   assert.ok(!readme.includes('alt="Github"'), "the reader is already on GitHub");
 });
 
@@ -133,7 +133,7 @@ test("labels from Site Settings replace the defaults", () => {
 
 test("the page and the drawings match, and no drawing loads anything from outside", () => {
   const { drawings, readme } = render();
-  const used = new Set([...readme.matchAll(/assets\/([^"]+)/g)].map(([, file]) => file));
+  const used = new Set([...readme.matchAll(/assets\/([^" ]+)/g)].map(([, file]) => file));
 
   assert.deepEqual([...drawings.keys()].toSorted(), [...used].toSorted());
   for (const [file, svg] of drawings) {
@@ -145,32 +145,48 @@ test("the page and the drawings match, and no drawing loads anything from outsid
   assert.ok(svgs.includes("base64,LOGO"));
 });
 
-test("tiles keep their order, fill the page and are equally tall in a row", () => {
-  const toTile = (alt: string, size: Tile["size"], height: number, url?: string): Tile => ({
+test("every row reaches both edges, and its gaps are gaps of the four columns", () => {
+  const toTile = (alt: string, size: Tile["size"], height: number): Tile => ({
     alt,
-    draw: (_, width, minHeight) => ({ body: `<g id="${width}"/>`, height: Math.max(height, minHeight) }),
+    draw: (_, __, minHeight) => ({ body: "", height: Math.max(height, minHeight) }),
     kind: "x",
     size,
-    url,
   });
-  const tiles = [
-    toTile("tall", "panel", 400),
-    toTile("low 1", "panel", 180),
-    toTile("low 2", "panel", 190),
-    toTile("wide", "full", 300),
-    ...[100, 140, 120].map((height, index) => toTile(`card ${index}`, "card", height, "https://x.dev")),
-  ];
-  const rows = arrange(tiles);
+  const toTiles = (name: string, size: Tile["size"], heights: number[]) => heights.map((height, index) => toTile(`${name}${index}`, size, height));
+  const rows = arrange([
+    toTiles("link", "link", [50, 50, 50, 50, 50, 50]),
+    toTiles("panel", "panel", [400, 180, 190, 200]),
+    toTiles("award", "card", [100]),
+    toTiles("certificate", "card", [100, 140, 120, 90]),
+    toTiles("wide", "full", [300]),
+    toTiles("score", "card", [80, 80]),
+  ]);
 
-  assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt))), [
-    [["tall"], ["low 1", "low 2"]],
-    [["wide"]],
-    [["card 0"], ["card 1"], ["card 2"]],
+  assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt).join("+"))), [
+    ["link0", "link1", "link2", "link3"],
+    ["link4", "link5"],
+    ["panel0", "panel1+panel2"],
+    ["panel3"],
+    ["certificate0", "certificate1", "certificate2", "certificate3"],
+    ["wide0"],
+    ["award0", "score0", "score1"],
   ]);
   for (const row of rows) {
-    assert.equal(row.reduce((sum, { width }) => sum + width, 0), PAGE_WIDTH);
-    assert.equal(new Set(row.map(({ height }) => height)).size, 1);
+    let x = 0;
+    for (const cell of row) {
+      assert.equal(x % ((WIDTHS.wide + 12) / 4), 0);
+      x += drawCell(cell, "wide", "light").width;
+    }
+    assert.equal(x, WIDTHS.wide);
+    assert.equal(new Set(row.map(({ wide }) => wide.height)).size, 1);
+    const phone = row.reduce((sum, cell) => sum + drawCell(cell, "phone" satisfies Layout, "light").width, 0);
+    assert.equal(phone % WIDTHS.phone, 0);
   }
+});
+
+test("chips are spread over as few rows as possible, without a nearly empty last one", () => {
+  assert.deepEqual(toBalancedRows([40, 40, 40, 40], 135, 5), [[0, 1], [2, 3]]);
+  assert.deepEqual(toBalancedRows([40, 40, 40], 135, 5), [[0, 1, 2]]);
 });
 
 test("a tile with a link never shares its picture", () => {
@@ -183,7 +199,7 @@ test("a tile with a link never shares its picture", () => {
     url: url || undefined,
   }));
 
-  for (const cell of arrange(tiles).flat()) {
+  for (const cell of arrange([tiles]).flat()) {
     assert.ok(cell.tiles.length === 1 || cell.tiles.every(({ url }) => !url));
   }
 });

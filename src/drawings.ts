@@ -33,7 +33,7 @@ export function getDayColor(username: string, day: string) {
   return `hsl(${hash(`${username}:${day}`) % 360} 55% 82%)`;
 }
 
-export function getLegend(days: Contribution[]) {
+function getLegend(days: Contribution[]) {
   return getDayCategories(days, THEMES.light.repositories.length);
 }
 
@@ -45,17 +45,19 @@ function getSlot(category: string, ranking: string[]) {
   return index < 0 ? "other" : `r${index + 1}`;
 }
 
-export function getSwatch(category: string, ranking: string[], theme: Theme) {
-  const { other, repositories } = THEMES[theme];
-  return { color: repositories[ranking.indexOf(category)] ?? other, isHollow: category === PRIVATE_CATEGORY };
-}
-
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const RISE_SPREAD_S = 1.6;
 
-export function drawSkyline(days: Contribution[], theme: Theme) {
+export function hasPrivateDay(days: Contribution[]) {
+  return getLegend(days).legend.some(({ name }) => name === PRIVATE_CATEGORY);
+}
+
+/** The last weeks of the year, or all of it. A repository has the same color in both. */
+export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.ceil(year.length / DAYS_PER_WEEK)) {
   const { border, muted, other, repositories } = THEMES[theme];
-  const { categories, ranking } = getLegend(days);
+  const start = Math.max(0, Math.ceil(year.length / DAYS_PER_WEEK) - weeks) * DAYS_PER_WEEK;
+  const days = year.slice(start);
+  const { categories, ranking } = getLegend(year);
   const { buildings, getMarkerPosition, height, top, width } = getSkyline(
     days.map(({ count }) => count),
     DAYS_PER_WEEK,
@@ -88,7 +90,7 @@ export function drawSkyline(days: Contribution[], theme: Theme) {
     if (!count) {
       return `<polygon class="ground" points="${roof}"/>`;
     }
-    const slot = getSlot(categories[index] ?? PRIVATE_CATEGORY, ranking);
+    const slot = getSlot(categories[start + index] ?? PRIVATE_CATEGORY, ranking);
     const delay = ((index / days.length) * RISE_SPREAD_S).toFixed(2);
     return `<g class="b ${slot}" style="animation-delay:${delay}s"><polygon class="l" points="${left}"/><polygon class="r" points="${right}"/><polygon class="t" points="${roof}"/></g>`;
   });
