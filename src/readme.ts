@@ -123,7 +123,7 @@ function getActivityTiles({ activity: { contributions, totalContributions }, sec
   return [
     {
       alt: `${total} ${unit}, drawn as a skyline. ${caption}`,
-      draw: drawActivity({ caption, eyebrow: section.title, skyline: (theme, weeks) => drawSkyline(contributions, theme, weeks), total, unit }),
+      draw: drawActivity({ caption, eyebrow: section.title, skyline: (theme, half) => drawSkyline(contributions, theme, half), total, unit }),
       kind: "activity",
       size: "full",
     },

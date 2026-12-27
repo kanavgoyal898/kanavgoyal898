@@ -69,8 +69,10 @@ const activity: Activity = {
   hasProjects: true,
   totalContributions: 1006,
 };
+// A phone shows the days in two halves, so there must be more than one week.
+const twoWeeks = [...activity.contributions, ...activity.contributions, ...activity.contributions];
 const render = (changes: Partial<Content> = {}) =>
-  renderReadme({ activity, content: { ...content, ...changes }, media, today: "2026-01-07" });
+  renderReadme({ activity: { ...activity, contributions: twoWeeks }, content: { ...content, ...changes }, media, today: "2026-01-07" });
 
 test("the biography becomes plain paragraphs", () => {
   assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A & B"]);
@@ -336,11 +338,34 @@ test("a long section title stays inside its tile", () => {
 
 test("the skyline stays below the count at the right, however high its last buildings are", () => {
   for (const roof of [0, 40, 200]) {
-    const skyline = () => ({ body: "<city/>", getRoof: () => roof, height: 260, width: 500 });
+    const skyline = () => ({ body: "<city/>", getFloor: () => 0, getRoof: () => roof, height: 260, width: 500 });
     const { body } = drawActivity({ caption: "c", skyline, total: "9", unit: "u" })("light", 844, 0);
     const [, top, scale] = body.match(/translate\([\d.]+ ([\d.]+)\) scale\(([\d.]+)\)"><city/)!.map(Number);
     const lowestLine = Math.max(...[...body.matchAll(/translate\((\d[\d.]*) ([\d.]+)\) scale/g)].filter(([, x]) => Number(x) > 600).map(([, , y]) => Number(y)));
 
     assert.ok(top + roof * scale >= lowestLine + 10, `roof at ${roof}`);
   }
+});
+
+test("on a phone the title of the activity only makes room for the number beside it", () => {
+  const skyline = () => ({ body: "", getFloor: () => 0, getRoof: () => 0, height: 100, width: 300 });
+  const countLetters = (eyebrow?: string) =>
+    drawActivity({ caption: "c", eyebrow, skyline, total: "1,037", unit: "contributions in the last year" })("light", 310, 0).body.match(/<use /g)!.length;
+
+  assert.equal(countLetters("Contributions") - countLetters(), "Contributions".length);
+});
+
+test("a phone shows every day of the year in two halves with the same scale", () => {
+  const year = Array.from({ length: 53 * 7 }, (_, index) => ({ color: "", count: index === 360 ? 100 : 4, date: "2026-03-15", projects: [] }));
+  const count = (svg: string) => svg.match(/<g class="b /g)?.length;
+  const [first, second] = [drawSkyline(year, "light", 0), drawSkyline(year, "light", 1)];
+
+  assert.equal(count(first.body)! + count(second.body)!, year.length);
+  // The busiest day of the year sets the height of the buildings in both halves.
+  const quietYear = year.map((day) => ({ ...day, count: 4 }));
+  assert.ok(first.height < drawSkyline(quietYear, "light", 0).height);
+  const draw = (width: number) =>
+    drawActivity({ caption: "c", skyline: (theme, half) => drawSkyline(year, theme, half), total: "9", unit: "u" })("light", width, 0).body;
+  assert.equal(count(draw(310)), year.length);
+  assert.equal(count(draw(844)), year.length);
 });

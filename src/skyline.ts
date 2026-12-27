@@ -31,9 +31,8 @@ export function getBuildingHeight(count: number, maxCount: number) {
   return MIN_BUILDING_HEIGHT + (MAX_BUILDING_HEIGHT - MIN_BUILDING_HEIGHT) * Math.sqrt(count / maxCount);
 }
 
-export function getSkyline(counts: number[], daysPerWeek: number) {
+export function getSkyline(counts: number[], daysPerWeek: number, maxCount = Math.max(...counts)) {
   const columns = Math.ceil(counts.length / daysPerWeek);
-  const maxCount = Math.max(...counts);
   const origin = {
     x: PADDING.left - daysPerWeek * DAY_STEP.x,
     y: PADDING.top + MAX_BUILDING_HEIGHT,
