@@ -1,6 +1,6 @@
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
 
-import { download, fetchMedia } from "./media.ts";
+import { download, fetchIcons } from "./media.ts";
 import { renderReadme } from "./readme.ts";
 import type { Activity, Content } from "./types.ts";
 
@@ -8,18 +8,11 @@ const SANITY_API_VERSION = "2024-01-01";
 const ASSETS_FOLDER = "assets";
 // Orders and filters match the portfolio's lib/sanity/queries.ts.
 const QUERY = `{
-  "experiences": *[_type == "experience"] | order(priority asc){organization, roles, URL},
   "labels": *[_type == "siteSettings"] | order(_updatedAt desc)[0].labels,
-  "pages": *[_type == "page" && visible != false] | order(priority asc, _updatedAt desc){
-    name,
-    sections[]{title, type}
-  },
-  "skills": *[_type == "skill"] | order(priority asc){title, "options": options[] | order(priority asc){name, imageURL}},
   "socials": *[_type == "social"] | order(priority asc){className, name, URL},
-  "song": *[_type == "song"] | order(_updatedAt desc)[0]{artist, className, title, URL},
   "user": *[_type == "user"] | order(_updatedAt desc)[0]{
-    city, content, country, fullName, timeZone, title, username,
-    "mails": mails[] | order(priority asc){address, type},
+    city, country, fullName, timeZone, title, username,
+    "mails": mails[] | order(priority asc){address},
     "resumeUrl": resume.asset->url
   }
 }`;
@@ -56,16 +49,13 @@ async function build() {
   if (!content.user?.fullName || !content.user.username) {
     throw new Error("Sanity has no user document with a full name and a username.");
   }
-  if (!content.pages.some(({ sections }) => sections?.length)) {
-    throw new Error("Sanity has no visible page with sections.");
-  }
-  if (!activity.contributions?.length || !activity.hasProjects) {
-    throw new Error("The portfolio returned no contributions, or none split by repository.");
+  if (!activity.contributions?.length) {
+    throw new Error("The portfolio returned no contributions.");
   }
 
   // The Swedish locale formats dates as YYYY-MM-DD.
   const today = new Date().toLocaleDateString("sv-SE", { timeZone: content.user.timeZone ?? "UTC" });
-  const { drawings, readme } = renderReadme({ activity, content, media: await fetchMedia(content), today });
+  const { drawings, readme } = renderReadme({ activity, content, icons: await fetchIcons(content), today });
 
   await mkdir(ASSETS_FOLDER, { recursive: true });
   const stale = (await readdir(ASSETS_FOLDER)).filter((file) => file.endsWith(".svg") && !drawings.has(file));

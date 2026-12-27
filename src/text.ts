@@ -7,13 +7,12 @@ const load = (name: string) => {
   return opentype.parse(buffer.slice(byteOffset, byteOffset + byteLength));
 };
 const FONTS = {
-  body: load("Geist-Regular"),
   label: load("Geist-Medium"),
-  strong: load("InstrumentSans-SemiBold"),
   title: load("InstrumentSans-Medium"),
 };
 const ELLIPSIS = "…";
 
+type Anchor = "middle" | "start";
 export type TextStyle = { fill: string; font: keyof typeof FONTS; size: number; tracking?: number };
 
 export function measure(text: string, { font, size, tracking = 0 }: TextStyle) {
@@ -21,9 +20,9 @@ export function measure(text: string, { font, size, tracking = 0 }: TextStyle) {
 }
 
 /** One line of text. y is the baseline. The letters refer to outlines that defineGlyphs adds to the drawing. */
-export function drawLine(text: string, x: number, y: number, style: TextStyle, anchor: "end" | "middle" | "start" = "start") {
+export function drawLine(text: string, x: number, y: number, style: TextStyle, anchor: Anchor = "start") {
   const font = FONTS[style.font];
-  const left = x - { end: 1, middle: 0.5, start: 0 }[anchor] * measure(text, style);
+  const left = x - { middle: 0.5, start: 0 }[anchor] * measure(text, style);
   const letters: string[] = [];
   // At this size one font unit is one pixel, so positions are whole numbers. The group scales them down.
   font.forEachGlyph(text, 0, 0, font.unitsPerEm, { letterSpacing: style.tracking ?? 0 }, (glyph, glyphX) => {
@@ -70,6 +69,6 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle, maxLi
   });
 }
 
-export function drawLines(lines: string[], x: number, y: number, lineHeight: number, style: TextStyle) {
-  return lines.map((line, index) => drawLine(line, x, y + index * lineHeight, style)).join("");
+export function drawLines(lines: string[], x: number, y: number, lineHeight: number, style: TextStyle, anchor: Anchor) {
+  return lines.map((line, index) => drawLine(line, x, y + index * lineHeight, style, anchor)).join("");
 }
