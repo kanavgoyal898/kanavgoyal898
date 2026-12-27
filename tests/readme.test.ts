@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawChips, toBalancedRows } from "../src/components.ts";
+import { drawLogos, getLogoColumns } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
 import { arrange, drawCell, type Layout, type Tile, WIDTHS } from "../src/layout.ts";
 import { isDark, type Media } from "../src/media.ts";
@@ -16,13 +16,10 @@ const media: Media = {
   logos: new Map([[LOGO_URL, { data: "data:image/png;base64,LOGO" }]]),
 };
 const content: Content = {
-  academics: [{ id: "a", label: "2022 – 2026", score: "8.7", subtitle: "NIT", title: "Bachelors" }],
-  awards: [{ href: "https://a.dev", id: "b", label: "2025", subtitle: "Finalist", title: "Summer School" }],
-  certificates: [],
   experiences: [
     {
       organization: "Optum",
-      roles: [{ current: true, description: ["Built <b>pipelines</b>"], location: "Bangalore", startMonth: 7, startYear: 2026, title: "Associate" }],
+      roles: [{ current: true, location: "Bangalore", startMonth: 7, startYear: 2026, title: "Associate" }],
       URL: "https://optum.com",
     },
   ],
@@ -32,8 +29,8 @@ const content: Content = {
       name: "Things I do",
       sections: [
         { title: "Jobs", type: "experiences" },
-        { linkLabel: "Browse all", title: "Built", type: "projects" },
-        { linkLabel: "See more", linkURL: "https://more.dev", title: "Known", type: "skills" },
+        { title: "Built", type: "projects" },
+        { title: "Known", type: "skills" },
         { title: "Pulse", type: "contributions" },
       ],
     },
@@ -43,20 +40,18 @@ const content: Content = {
         { title: "Awards", type: "awards" },
         { title: "Certificates", type: "certificates" },
         { title: "Education", type: "academics" },
-        { items: [{ description: "A <i>talk</i>", href: "https://t.dev", id: "f", title: "PyCon" }], title: "Talks", type: "custom" },
         { title: "From the future", type: "hologram" },
       ],
     },
     { name: "Shelf", sections: [{ type: "pictures" }, { title: "Books", type: "books" }, { title: "Gearbox", type: "gears" }] },
     { name: "Notes" },
   ],
-  skills: [{ options: [{ imageURL: LOGO_URL, name: "C++", URL: "https://cppreference.com" }, { name: "Maths" }], title: "Languages" }],
+  skills: [{ options: [{ imageURL: LOGO_URL, name: "C++" }, { name: "Maths" }], title: "Languages" }],
   socials: [{ name: "Github", URL: "https://github.com/me" }, { name: "LinkedIn", URL: "https://linkedin.com/in/me" }],
   song: { artist: "The 1975", title: "Somebody Else", URL: "https://open.spotify.com/track/1" },
-  testScores: [],
   user: {
     city: "Bangalore",
-    content: "First.<br><br>\nSecond.",
+    content: "First one. Another.<br><br>\nSecond.",
     country: "India",
     fullName: "Me",
     mails: [{ address: "me@x.dev" }],
@@ -87,48 +82,47 @@ test("a link drops an address that is not http", () => {
   assert.equal(link("x", undefined), "x");
 });
 
-test("the page shows every section of every page in the order from Sanity", () => {
+test("the page has its tiles in order: panels, links, the skyline and the other links", () => {
   const { readme } = render();
   let position = 0;
 
   for (const text of [
-    'alt="Me, @me, Engineer, Bangalore, India"',
-    'alt="First. Second."',
+    'alt="Me, @me, Engineer, Bangalore, India. First one."',
+    'alt="Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
     '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
     '<a href="mailto:me@x.dev">',
     'alt="me@x.dev"',
+    '<a href="https://open.spotify.com/track/1">',
     'alt="On repeat Somebody Else by The 1975"',
-    '<a href="https://optum.com">',
-    'alt="Associate, Optum, Jul 2026 – Present, Bangalore. Built pipelines"',
-    "Languages: C++, Maths",
     "1,006 contributions",
-    "Bachelors, NIT, Score: 8.7, 2022 – 2026",
-    'alt="Summer School, Finalist, 2025"',
-    '<a href="https://t.dev">',
-    'alt="PyCon, A talk"',
   ]) {
     const found = readme.indexOf(text, position);
     assert.ok(found >= 0, `missing or out of order: ${text}`);
     position = found;
   }
-  assert.ok(!readme.includes("undefined"));
-  assert.ok(!readme.includes("dss"), "repositories are not listed");
   assert.ok(!readme.includes('alt="Github"'), "the reader is already on GitHub");
 });
 
-test("a section that is empty, unknown or only for the site, and a page without content leave nothing behind", () => {
+test("every other section stays on the site", () => {
   const { readme } = render({ song: undefined });
 
-  for (const text of ["Certificates", "From the future", "Notes", 'alt="Built"', "Browse all", "Shelf", "Books", "Gearbox", "On repeat", "undefined"]) {
+  for (const text of ["Another", "Second", "Built", "Awards", "Education", "From the future", "Shelf", "Notes", "On repeat", "undefined"]) {
     assert.ok(!readme.includes(text), `should not include: ${text}`);
   }
 });
 
-test("labels from Site Settings replace the defaults", () => {
-  const { readme } = render({ labels: { present: "Now", score: "GPA" } });
+test("without a current role the latest one is shown", () => {
+  const roles = [{ endYear: 2025, startYear: 2024, title: "Intern" }, { endYear: 2023, startYear: 2022, title: "Tutor" }];
+  const { readme } = render({ experiences: [{ organization: "Lab", roles }] });
 
-  assert.ok(readme.includes("Jul 2026 – Now") && readme.includes("GPA: 8.7"));
+  assert.ok(readme.includes("Intern, Lab, 2024 – 2025") && !readme.includes("Tutor"));
+});
+
+test("labels from Site Settings replace the defaults", () => {
+  const { readme } = render({ labels: { present: "Now" } });
+
+  assert.ok(readme.includes("Jul 2026 – Now"));
 });
 
 test("the page and the drawings match, and no drawing loads anything from outside", () => {
@@ -154,22 +148,17 @@ test("every row reaches both edges, and its gaps are gaps of the four columns", 
   });
   const toTiles = (name: string, size: Tile["size"], heights: number[]) => heights.map((height, index) => toTile(`${name}${index}`, size, height));
   const rows = arrange([
-    toTiles("link", "link", [50, 50, 50, 50, 50, 50]),
-    toTiles("panel", "panel", [400, 180, 190, 200]),
-    toTiles("award", "card", [100]),
-    toTiles("certificate", "card", [100, 140, 120, 90]),
-    toTiles("wide", "full", [300]),
-    toTiles("score", "card", [80, 80]),
+    ...toTiles("link", "link", [50, 50, 50, 50, 50, 50]),
+    ...toTiles("wide", "full", [300]),
+    ...toTiles("panel", "panel", [400, 180, 190, 200]),
   ]);
 
   assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt).join("+"))), [
-    ["link0", "link1", "link2", "link3"],
-    ["link4", "link5"],
     ["panel0", "panel1+panel2"],
     ["panel3"],
-    ["certificate0", "certificate1", "certificate2", "certificate3"],
+    ["link0", "link1", "link2", "link3"],
     ["wide0"],
-    ["award0", "score0", "score1"],
+    ["link4", "link5"],
   ]);
   for (const row of rows) {
     let x = 0;
@@ -184,9 +173,9 @@ test("every row reaches both edges, and its gaps are gaps of the four columns", 
   }
 });
 
-test("chips are spread over as few rows as possible, without a nearly empty last one", () => {
-  assert.deepEqual(toBalancedRows([40, 40, 40, 40], 135, 5), [[0, 1], [2, 3]]);
-  assert.deepEqual(toBalancedRows([40, 40, 40], 135, 5), [[0, 1, 2]]);
+test("logos fill their rows", () => {
+  assert.equal(getLogoColumns(39, 372), 13);
+  assert.equal(getLogoColumns(12, 240), 6);
 });
 
 test("a tile with a link never shares its picture", () => {
@@ -199,7 +188,7 @@ test("a tile with a link never shares its picture", () => {
     url: url || undefined,
   }));
 
-  for (const cell of arrange([tiles]).flat()) {
+  for (const cell of arrange(tiles).flat()) {
     assert.ok(cell.tiles.length === 1 || cell.tiles.every(({ url }) => !url));
   }
 });
@@ -211,7 +200,7 @@ test("only a dark logo is inverted, and only in the dark theme", () => {
 
   assert.equal(icon.isDark, true);
   assert.equal(isDark(logo("#61dafb")), false);
-  const draw = drawChips({ chips: [{ icon, text: "Next.js" }], eyebrow: "Tools" });
+  const draw = drawLogos({ logos: [icon] });
   assert.ok(draw("dark", 420, 0).body.includes("invert"));
   assert.ok(!draw("light", 420, 0).body.includes("invert"));
 });

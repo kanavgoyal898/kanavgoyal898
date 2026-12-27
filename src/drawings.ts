@@ -28,49 +28,34 @@ export function drawBlob(username: string, day: string) {
   return svg.replace(/^<svg[^>]*>/, (tag) => `${tag}<style>${MOTION_CSS}</style>`);
 }
 
-/** A light tint of the color the blob has that day. */
-export function getDayColor(username: string, day: string) {
-  return `hsl(${hash(`${username}:${day}`) % 360} 55% 82%)`;
-}
-
-function getLegend(days: Contribution[]) {
-  return getDayCategories(days, THEMES.light.repositories.length);
-}
-
-function getSlot(category: string, ranking: string[]) {
-  if (category === PRIVATE_CATEGORY) {
-    return "private";
-  }
-  const index = ranking.indexOf(category);
-  return index < 0 ? "other" : `r${index + 1}`;
-}
-
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const RISE_SPREAD_S = 1.6;
 
-export function hasPrivateDay(days: Contribution[]) {
-  return getLegend(days).legend.some(({ name }) => name === PRIVATE_CATEGORY);
+/** Whether private work led a day, for each day. */
+function getPrivateDays(days: Contribution[]) {
+  const { categories } = getDayCategories(days, 0);
+  return days.map(({ count }, index) => count > 0 && (categories[index] ?? PRIVATE_CATEGORY) === PRIVATE_CATEGORY);
 }
 
-/** The last weeks of the year, or all of it. A repository has the same color in both. */
+export function hasPrivateDay(days: Contribution[]) {
+  return getPrivateDays(days).includes(true);
+}
+
+/** The last weeks of the year, or all of it. */
 export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.ceil(year.length / DAYS_PER_WEEK)) {
-  const { border, muted, other, repositories } = THEMES[theme];
+  const { accent, border, muted, other } = THEMES[theme];
   const start = Math.max(0, Math.ceil(year.length / DAYS_PER_WEEK) - weeks) * DAYS_PER_WEEK;
   const days = year.slice(start);
-  const { categories, ranking } = getLegend(year);
+  const privateDays = getPrivateDays(days);
   const { buildings, getMarkerPosition, height, top, width } = getSkyline(
     days.map(({ count }) => count),
     DAYS_PER_WEEK,
   );
   const label: TextStyle = { fill: muted, font: "body", size: 10.5 };
-  const solids = [...repositories.map((color, index) => [`r${index + 1}`, color]), ["other", other]];
   const styles = [
     `.ground{fill:${border}}`,
     `.private polygon{fill:none;stroke:${other};stroke-width:.7;stroke-linejoin:round}`,
-    ...solids.map(
-      ([slot, color]) =>
-        `.${slot} .t{fill:${color}}.${slot} .l{fill:color-mix(in oklab,${color},black 15%)}.${slot} .r{fill:color-mix(in oklab,${color},black 35%)}`,
-    ),
+    `.public .t{fill:${accent}}.public .l{fill:color-mix(in oklab,${accent},black 15%)}.public .r{fill:color-mix(in oklab,${accent},black 35%)}`,
     "@media (prefers-reduced-motion:no-preference){.b{animation:rise .9s cubic-bezier(.16,1,.3,1) backwards}}",
     "@keyframes rise{from{opacity:0;transform:translateY(14px)}}",
   ];
@@ -90,7 +75,7 @@ export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.cei
     if (!count) {
       return `<polygon class="ground" points="${roof}"/>`;
     }
-    const slot = getSlot(categories[start + index] ?? PRIVATE_CATEGORY, ranking);
+    const slot = privateDays[index] ? "private" : "public";
     const delay = ((index / days.length) * RISE_SPREAD_S).toFixed(2);
     return `<g class="b ${slot}" style="animation-delay:${delay}s"><polygon class="l" points="${left}"/><polygon class="r" points="${right}"/><polygon class="t" points="${roof}"/></g>`;
   });

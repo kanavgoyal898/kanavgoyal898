@@ -8,22 +8,15 @@ const SANITY_API_VERSION = "2024-01-01";
 const ASSETS_FOLDER = "assets";
 // Orders and filters match the portfolio's lib/sanity/queries.ts.
 const QUERY = `{
-  "academics": *[_type == "academic"] | order(startYear asc, endYear asc, priority asc){
-    "id": _id, title, score, "subtitle": organization,
-    "label": array::join(array::unique(array::compact([string(startYear), string(endYear)])), " – ")
-  },
-  "awards": *[_type == "award"] | order(year desc, priority asc){"id": _id, title, "subtitle": description, "label": string(year), "href": URL},
-  "certificates": *[_type == "certificate"] | order(year desc, priority asc){"id": _id, title, "subtitle": organization, "label": string(year), "href": URL},
   "experiences": *[_type == "experience"] | order(priority asc){organization, roles, URL},
   "labels": *[_type == "siteSettings"] | order(_updatedAt desc)[0].labels,
   "pages": *[_type == "page" && visible != false] | order(priority asc, _updatedAt desc){
     name,
-    sections[]{description, linkLabel, linkURL, title, type, items[]{"id": _key, description, label, subtitle, title, "href": URL}}
+    sections[]{title, type}
   },
-  "skills": *[_type == "skill"] | order(priority asc){title, "options": options[] | order(priority asc){name, URL, imageURL}},
+  "skills": *[_type == "skill"] | order(priority asc){title, "options": options[] | order(priority asc){name, imageURL}},
   "socials": *[_type == "social"] | order(priority asc){className, name, URL},
   "song": *[_type == "song"] | order(_updatedAt desc)[0]{artist, className, title, URL},
-  "testScores": *[_type == "testScore"] | order(year desc, priority asc){"id": _id, title, "subtitle": description, "label": string(year)},
   "user": *[_type == "user"] | order(_updatedAt desc)[0]{
     city, content, country, fullName, timeZone, title, username,
     "mails": mails[] | order(priority asc){address, type},

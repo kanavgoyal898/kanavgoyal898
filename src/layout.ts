@@ -3,9 +3,9 @@ import type { Draw, Drawing } from "./components.ts";
 
 /**
  * The page has four columns and every tile spans one, two or all of them, so the gaps line up from top to bottom.
- * Panels hold a lot of text and take two columns. Cards and links are short and take one, or more to fill their row.
+ * Panels take two columns. Links are short and take one, or more to fill their row.
  */
-export type Tile = { alt: string; draw: Draw; kind: string; size: "card" | "full" | "link" | "panel"; url?: string };
+export type Tile = { alt: string; draw: Draw; kind: string; size: "full" | "link" | "panel"; url?: string };
 export type Layout = "phone" | "wide";
 type Placed = { gap: number; height: number; width: number };
 /** One picture: a tile, or several above each other. */
@@ -80,33 +80,11 @@ function toPanelRows(tiles: Tile[]) {
   return rows;
 }
 
-/** Arranges the tiles of each section in rows. Cards that do not fill a row wait and share the last ones. */
-export function arrange(sections: Tile[][]): Cell[][] {
-  const runs: Tile[][] = [];
-  const waiting: Tile[] = [];
-  for (const section of sections) {
-    const cards = section.filter(({ size }) => size === "card");
-    const full = cards.length - (cards.length % COLUMNS);
-    waiting.push(...cards.slice(full));
-    for (const tile of [...cards.slice(0, full), ...section.filter(({ size }) => size !== "card")]) {
-      const run = runs[runs.length - 1];
-      if (run && run[0].size === tile.size && tile.size !== "full") {
-        run.push(tile);
-      } else {
-        runs.push([tile]);
-      }
-    }
-  }
-  return [...runs, waiting].flatMap((run) => {
-    switch (run[0]?.size) {
-      case "full":
-        return [toRow([run], [COLUMNS])];
-      case "panel":
-        return toPanelRows(run);
-      default:
-        return toFilledRows(run);
-    }
-  });
+/** Panels come first and the full tiles stand between two groups of links, which gives the page its rhythm. */
+export function arrange(tiles: Tile[]): Cell[][] {
+  const pick = (size: Tile["size"]) => tiles.filter((tile) => tile.size === size);
+  const links = toFilledRows(pick("link"));
+  return [...toPanelRows(pick("panel")), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([[tile]], [COLUMNS])), ...links.slice(1)];
 }
 
 /** The picture of a cell, with the gaps to its right and below it. */

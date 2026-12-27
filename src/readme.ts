@@ -1,23 +1,13 @@
 import { createHash } from "node:crypto";
 
 import { THEME_NAMES } from "./colors.ts";
-import {
-  drawActivity,
-  drawBio,
-  drawChips,
-  drawExperience,
-  drawHighlight,
-  drawLink,
-  drawProfile,
-  drawTimeline,
-  toSvg,
-} from "./components.ts";
-import { drawBlob, drawSkyline, getDayColor, hasPrivateDay } from "./drawings.ts";
+import { drawActivity, drawLink, drawLogos, drawProfile, drawRole, toSvg } from "./components.ts";
+import { drawBlob, drawSkyline, hasPrivateDay } from "./drawings.ts";
 import { escape } from "./html.ts";
 import { resolveLabels } from "./labels.ts";
 import { arrange, type Cell, drawCell, type Layout, type Tile } from "./layout.ts";
 import { LINK_ICONS, type Media } from "./media.ts";
-import type { Activity, Content, Role, Row, Section, SiteLabels } from "./types.ts";
+import type { Activity, Content, Role, Section, SiteLabels } from "./types.ts";
 
 const GITHUB_URL = "https://github.com";
 const HASH_LENGTH = 10;
@@ -64,7 +54,8 @@ export function link(html: string, url?: string) {
 function getProfileTiles({ content: { socials, song, user }, labels, media, section, today }: Context): Tile[] {
   const { city, content, country, fullName, mails = [], resumeUrl, title, username } = user!;
   const place = joinText([city, country]);
-  const paragraphs = toParagraphs(content);
+  // The first sentence of the biography introduces the page.
+  const [intro] = (toParagraphs(content)[0] ?? "").split(/(?<=[.!?])\s/);
   const profileUrl = `${GITHUB_URL}/${username}`.toLowerCase();
   const toLink = (text: string, url: string | undefined, iconClass?: string): Tile => ({
     alt: text,
@@ -76,12 +67,11 @@ function getProfileTiles({ content: { socials, song, user }, labels, media, sect
 
   return [
     {
-      alt: joinText([fullName, `@${username}`, title, place]),
-      draw: drawProfile({ blob: drawBlob(username, today), color: getDayColor(username, today), name: fullName, place, title, username }),
+      alt: joinText([joinText([fullName, `@${username}`, title, place]), intro], ". "),
+      draw: drawProfile({ blob: drawBlob(username, today), details: joinText([title, place], " · "), intro, name: fullName, username }),
       kind: "profile",
       size: "panel",
     },
-    ...(paragraphs.length ? [{ alt: paragraphs.join(" "), draw: drawBio(paragraphs), kind: "bio", size: "panel" } as const] : []),
     ...(resumeUrl ? [toLink(labels.resume, resumeUrl, LINK_ICONS.resume)] : []),
     // The reader is already on GitHub.
     ...socials
@@ -92,26 +82,6 @@ function getProfileTiles({ content: { socials, song, user }, labels, media, sect
   ];
 }
 
-function getHighlightTiles(rows: Row[], { labels, section }: Context, isResult = false): Tile[] {
-  return rows.map(({ description, href, id, label, score, subtitle, title }) => {
-    const text = joinText([toParagraphs(description).join(" "), score && `${labels.score}: ${score}`]);
-    return {
-      alt: joinText([title, subtitle, text, label]),
-      draw: drawHighlight({ description: text, eyebrow: section.title, hasLink: Boolean(href), id, isResult, label, subtitle, title }),
-      kind: isResult ? "score" : "card",
-      size: "card",
-      url: href,
-    };
-  });
-}
-
-function getEducationTiles({ content: { academics }, labels, section }: Context): Tile[] {
-  const entries = academics.map((row) => ({ ...row, detail: row.score && `${labels.score}: ${row.score}` })).toReversed();
-  const alt = entries.map(({ detail, label, subtitle, title }) => joinText([title, subtitle, detail, label])).join("; ");
-
-  return entries.length ? [{ alt, draw: drawTimeline({ entries, eyebrow: section.title }), kind: "timeline", size: "full" }] : [];
-}
-
 function formatMonth(year?: number, month?: number) {
   if (!year) {
     return "";
@@ -119,26 +89,31 @@ function formatMonth(year?: number, month?: number) {
   return month ? MONTH_YEAR.format(Date.UTC(year, month - 1)) : String(year);
 }
 
-function getRoleTile(role: Role, organization: string, url: string | undefined, { labels, section }: Context): Tile {
+function getRoleTile(role: Role, organization: string, { labels, section }: Context): Tile {
   const start = formatMonth(role.startYear, role.startMonth);
   const end = role.current ? labels.present : formatMonth(role.endYear, role.endMonth);
   const period = [...new Set([start, end])].filter(Boolean).join(" – ");
   const meta = [period, role.location].filter((text): text is string => Boolean(text));
-  const points = (role.description ?? []).flatMap(toParagraphs);
 
   return {
-    alt: joinText([joinText([role.title, organization, ...meta]), ...points], ". "),
-    draw: drawExperience({ eyebrow: section.title, hasLink: Boolean(url), isCurrent: role.current, meta, organization, points, title: role.title }),
-    kind: "experience",
+    alt: joinText([role.title, organization, ...meta]),
+    draw: drawRole({ eyebrow: section.title, isCurrent: role.current, meta, organization, title: role.title }),
+    kind: "role",
     size: "panel",
-    url,
   };
+}
+
+/** The current roles, or the latest one. */
+function getRoleTiles(context: Context): Tile[] {
+  const roles = context.content.experiences.flatMap(({ organization, roles = [] }) => roles.map((role) => ({ organization, role })));
+  const current = roles.filter(({ role }) => role.current);
+  return (current.length ? current : roles.slice(0, 1)).map(({ organization, role }) => getRoleTile(role, organization, context));
 }
 
 function getActivityTiles({ activity: { contributions, totalContributions }, section }: Context): Tile[] {
   const total = totalContributions.toLocaleString("en-US");
   const unit = "contributions in the last year";
-  const caption = `One building per day, colored by the repository that led it.${hasPrivateDay(contributions) ? " Hollow ones are private." : ""}`;
+  const caption = `One building per day.${hasPrivateDay(contributions) ? " Hollow ones are private." : ""}`;
 
   return [
     {
@@ -150,35 +125,34 @@ function getActivityTiles({ activity: { contributions, totalContributions }, sec
   ];
 }
 
-function getSkillTiles({ content: { skills }, media }: Context): Tile[] {
-  return skills
-    .filter(({ options }) => options?.length)
-    .map(({ options = [], title }) => ({
-      alt: `${title}: ${joinText(options.map(({ name }) => name))}`,
-      draw: drawChips({
-        chips: options.map(({ imageURL, name }) => ({ icon: imageURL ? media.logos.get(imageURL) : undefined, text: name })),
-        eyebrow: title,
-      }),
-      kind: "skills",
-      size: "panel",
-    }));
+/** The logos of all skills. A skill without a logo stays on the site. */
+function getSkillTiles({ content: { skills }, media, section }: Context): Tile[] {
+  const shown = skills.flatMap(({ options = [] }) =>
+    options.flatMap(({ imageURL, name }) => {
+      const logo = imageURL && media.logos.get(imageURL);
+      return logo ? [{ logo, name }] : [];
+    }),
+  );
+
+  return shown.length
+    ? [
+        {
+          alt: joinText([section.title, joinText(shown.map(({ name }) => name))], ": "),
+          draw: drawLogos({ eyebrow: section.title, logos: shown.map(({ logo }) => logo) }),
+          kind: "skills",
+          size: "panel",
+        },
+      ]
+    : [];
 }
 
-// Keyed by the section types of the page document in Sanity. A type that is missing here is left out, as projects,
-// pictures, books and gear are on purpose: those stay on the site.
+// Keyed by the section types of the page document in Sanity. Every other section stays on the site, so the page fits
+// on one screen.
 const SECTIONS: Record<string, (context: Context) => Tile[]> = {
-  academics: getEducationTiles,
-  awards: (context) => getHighlightTiles(context.content.awards, context),
-  certificates: (context) => getHighlightTiles(context.content.certificates, context),
   contributions: getActivityTiles,
-  custom: (context) => getHighlightTiles(context.section.items ?? [], context),
-  experiences: (context) =>
-    context.content.experiences.flatMap(({ organization, roles = [], URL }) =>
-      roles.map((role) => getRoleTile(role, organization, URL, context)),
-    ),
+  experiences: getRoleTiles,
   profile: getProfileTiles,
   skills: getSkillTiles,
-  testScores: (context) => getHighlightTiles(context.content.testScores, context, true),
 };
 
 export function renderReadme(input: Input) {
@@ -211,11 +185,11 @@ export function renderReadme(input: Input) {
     return link(`<picture>${sources.join("")}${toSources(files.wide, "", "")}${image}</picture>`, url);
   }
 
-  const sections = input.content.pages.flatMap(({ sections = [] }) =>
-    sections.map((section) => (Object.hasOwn(SECTIONS, section.type) ? SECTIONS[section.type]({ ...input, labels, section }) : [])),
+  const tiles = input.content.pages.flatMap(({ sections = [] }) =>
+    sections.flatMap((section) => (Object.hasOwn(SECTIONS, section.type) ? SECTIONS[section.type]({ ...input, labels, section }) : [])),
   );
   // One paragraph without any space inside, because a space would push the tiles apart.
-  const grid = arrange(sections).flat().map(renderCell).join("");
+  const grid = arrange(tiles).flat().map(renderCell).join("");
 
   return { drawings, readme: `${NOTICE}\n\n<p align="center">${grid}</p>\n` };
 }

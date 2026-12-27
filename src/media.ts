@@ -52,8 +52,7 @@ async function fetchBrandIcon(className: string) {
   }
   const svg = await (await download(icon.url)).text();
   const paint = (theme: Theme): Icon => {
-    const color = className === LINK_ICONS.song ? THEMES[theme].success : THEMES[theme].foreground;
-    return { data: toDataUri("image/svg+xml", svg.replace("<svg ", `<svg fill="${color}" `)) };
+    return { data: toDataUri("image/svg+xml", svg.replace("<svg ", `<svg fill="${THEMES[theme].foreground}" `)) };
   };
   return Object.fromEntries(THEME_NAMES.map((theme) => [theme, paint(theme)])) as Record<Theme, Icon>;
 }
