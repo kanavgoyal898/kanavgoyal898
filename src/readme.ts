@@ -72,11 +72,11 @@ function getProfileTiles({ content: { socials, song, user }, labels, media, sect
       size: "panel",
     },
     toLink(new URL(siteUrl).host, siteUrl, LINK_ICONS.site, "Portfolio"),
-    ...(resumeUrl ? [toLink(labels.resume, resumeUrl, LINK_ICONS.resume)] : []),
     // The reader is already on GitHub.
     ...socials
       .filter(({ name, URL }) => name && URL && URL.toLowerCase().replace(/\/$/, "") !== profileUrl)
       .map(({ className, name, URL }) => toLink(name, URL, className)),
+    ...(resumeUrl ? [toLink(labels.resume, resumeUrl, LINK_ICONS.resume)] : []),
     ...mails.filter(({ address }) => address).map(({ address }) => toLink(address, `mailto:${address}`, LINK_ICONS.mail, "Email")),
     ...(song?.title ? [toLink(joinText([section.title, song.title, song.artist && `by ${song.artist}`], " "), song.URL, song.className ?? LINK_ICONS.song, song.title)] : []),
   ];
