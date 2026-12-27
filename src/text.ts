@@ -56,14 +56,18 @@ export function wrapText(text: string, maxWidth: number, style: TextStyle, maxLi
       lines.push(word);
     }
   }
-  if (lines.length <= maxLines) {
-    return lines;
-  }
-  const words = lines[maxLines - 1].split(" ");
-  while (words.length > 1 && measure(words.join(" ") + ELLIPSIS, style) > maxWidth) {
-    words.pop();
-  }
-  return [...lines.slice(0, maxLines - 1), words.join(" ") + ELLIPSIS];
+  const shown = lines.slice(0, maxLines);
+  return shown.map((line, index) => {
+    const isCut = index === shown.length - 1 && lines.length > shown.length;
+    if (!isCut && measure(line, style) <= maxWidth) {
+      return line;
+    }
+    let text = line;
+    while (text.length > 1 && measure(text + ELLIPSIS, style) > maxWidth) {
+      text = text.slice(0, -1).trimEnd();
+    }
+    return text + ELLIPSIS;
+  });
 }
 
 export function drawLines(lines: string[], x: number, y: number, lineHeight: number, style: TextStyle) {

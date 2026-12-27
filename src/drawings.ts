@@ -6,7 +6,7 @@ import { hash, THEMES, type Theme } from "./colors.ts";
 import { escape } from "./html.ts";
 import { getDayCategories, PRIVATE_CATEGORY } from "./projects.ts";
 import { getSkyline } from "./skyline.ts";
-import { defineGlyphs, drawLine, type TextStyle } from "./text.ts";
+import { drawLine, type TextStyle } from "./text.ts";
 import type { Contribution } from "./types.ts";
 
 const DAYS_PER_WEEK = 7;
@@ -26,6 +26,11 @@ export function drawBlob(username: string, day: string) {
   });
 
   return svg.replace(/^<svg[^>]*>/, (tag) => `${tag}<style>${MOTION_CSS}</style>`);
+}
+
+/** A light tint of the color the blob has that day. */
+export function getDayColor(username: string, day: string) {
+  return `hsl(${hash(`${username}:${day}`) % 360} 55% 82%)`;
 }
 
 export function getLegend(days: Contribution[]) {
@@ -55,7 +60,7 @@ export function drawSkyline(days: Contribution[], theme: Theme) {
     days.map(({ count }) => count),
     DAYS_PER_WEEK,
   );
-  const label: TextStyle = { fill: muted, font: "body", size: 9.5 };
+  const label: TextStyle = { fill: muted, font: "body", size: 10.5 };
   const solids = [...repositories.map((color, index) => [`r${index + 1}`, color]), ["other", other]];
   const styles = [
     `.ground{fill:${border}}`,
@@ -88,12 +93,11 @@ export function drawSkyline(days: Contribution[], theme: Theme) {
     return `<g class="b ${slot}" style="animation-delay:${delay}s"><polygon class="l" points="${left}"/><polygon class="r" points="${right}"/><polygon class="t" points="${roof}"/></g>`;
   });
 
-  return [
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 ${top.toFixed(1)} ${width.toFixed(1)} ${(height - top).toFixed(1)}" width="840">`,
-    `<style>${styles.join("")}</style>`,
-    defineGlyphs(labels.join("")),
-    ...labels,
-    ...city,
-    "</svg>",
-  ].join("\n");
+  return {
+    // The drawing starts at the highest roof.
+    body: `<g transform="translate(0 ${(-top).toFixed(1)})">${labels.join("")}${city.join("")}</g>`,
+    css: styles.join(""),
+    height: height - top,
+    width,
+  };
 }

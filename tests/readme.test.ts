@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawChip, drawEqual, drawScore } from "../src/components.ts";
+import { drawChips } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
+import { arrange, PAGE_WIDTH, type Tile } from "../src/layout.ts";
 import { isDark, type Media } from "../src/media.ts";
 import { link, renderReadme, toParagraphs } from "../src/readme.ts";
+import { measure, wrapText } from "../src/text.ts";
 import type { Activity, Content } from "../src/types.ts";
 
 const LOGO_URL = "https://icons.dev/cpp.svg";
@@ -76,7 +78,7 @@ const render = (changes: Partial<Content> = {}) =>
   renderReadme({ activity, content: { ...content, ...changes }, media, today: "2026-01-07" });
 
 test("the biography becomes plain paragraphs", () => {
-  assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A &amp; B"]);
+  assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A & B"]);
 });
 
 test("a link drops an address that is not http", () => {
@@ -85,35 +87,25 @@ test("a link drops an address that is not http", () => {
   assert.equal(link("x", undefined), "x");
 });
 
-test("the page shows every section of every page, under the titles from Sanity", () => {
+test("the page shows every section of every page in the order from Sanity", () => {
   const { readme } = render();
   let position = 0;
 
   for (const text of [
-    'alt="Me"',
-    'alt="@me · Engineer · Bangalore, India"',
-    "<p>First.</p>",
-    "<p>Second.</p>",
+    'alt="Me, @me, Engineer, Bangalore, India"',
+    'alt="First. Second."',
+    '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
-    'alt="me@x.dev"',
-    'alt="On repeat Somebody Else by The 1975"',
-    '<h2><picture>',
-    'alt="Things I do"',
-    'alt="Jobs"',
+    '<a href="mailto:me@x.dev">',
+    'alt="On repeat Somebody Else"',
     '<a href="https://optum.com">',
-    'alt="Associate, Optum, Jul 2026 – Present, Bangalore"',
-    "<li>Built pipelines</li>",
-    'alt="Known"',
-    '<a href="https://cppreference.com">',
-    'alt="C++"',
-    'alt="Maths"',
-    '<a href="https://more.dev">',
-    'alt="See more"',
-    'alt="Pulse"',
+    'alt="Associate, Optum, Jul 2026 – Present, Bangalore. Built pipelines"',
+    "Languages: C++, Maths",
     "1,006 contributions",
-    'alt="dss: 1d"',
+    '<a href="https://github.com/me/dss">',
+    'alt="dss: 1 day"',
     'alt="Summer School, Finalist, 2025"',
-    'alt="Bachelors, NIT, Score: 8.7, 2022 – 2026"',
+    "Bachelors, NIT, Score: 8.7, 2022 – 2026",
     '<a href="https://t.dev">',
     'alt="PyCon, A talk"',
   ]) {
@@ -125,7 +117,7 @@ test("the page shows every section of every page, under the titles from Sanity",
   assert.ok(!readme.includes('alt="Github"'), "the reader is already on GitHub");
 });
 
-test("a section that is empty, unknown or only for the site, and a page without content leave no heading behind", () => {
+test("a section that is empty, unknown or only for the site, and a page without content leave nothing behind", () => {
   const { readme } = render({ song: undefined });
 
   for (const text of ["Certificates", "From the future", "Notes", 'alt="Built"', "Browse all", "Shelf", "Books", "Gearbox", "On repeat", "undefined"]) {
@@ -153,11 +145,47 @@ test("the page and the drawings match, and no drawing loads anything from outsid
   assert.ok(svgs.includes("base64,LOGO"));
 });
 
-test("cards side by side are equally tall", () => {
-  const cards = [{ id: "a", title: "Short" }, { id: "b", subtitle: "word ".repeat(40), title: "Long" }];
-  const heights = drawEqual(cards, drawScore).map((svg) => svg.match(/height="(\d+)"/)?.[1]);
+test("tiles keep their order, fill the page and are equally tall in a row", () => {
+  const toTile = (alt: string, size: Tile["size"], height: number, url?: string): Tile => ({
+    alt,
+    draw: (_, width, minHeight) => ({ body: `<g id="${width}"/>`, height: Math.max(height, minHeight) }),
+    kind: "x",
+    size,
+    url,
+  });
+  const tiles = [
+    toTile("tall", "panel", 400),
+    toTile("low 1", "panel", 180),
+    toTile("low 2", "panel", 190),
+    toTile("wide", "full", 300),
+    ...[100, 140, 120].map((height, index) => toTile(`card ${index}`, "card", height, "https://x.dev")),
+  ];
+  const rows = arrange(tiles);
 
-  assert.equal(heights[0], heights[1]);
+  assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt))), [
+    [["tall"], ["low 1", "low 2"]],
+    [["wide"]],
+    [["card 0"], ["card 1"], ["card 2"]],
+  ]);
+  for (const row of rows) {
+    assert.equal(row.reduce((sum, { width }) => sum + width, 0), PAGE_WIDTH);
+    assert.equal(new Set(row.map(({ height }) => height)).size, 1);
+  }
+});
+
+test("a tile with a link never shares its picture", () => {
+  const draw: Tile["draw"] = (_, __, minHeight) => ({ body: "", height: Math.max(100, minHeight) });
+  const tiles: Tile[] = ["", "", "https://x.dev", ""].map((url, index) => ({
+    alt: String(index),
+    draw: index ? draw : (_, __, minHeight) => ({ body: "", height: Math.max(900, minHeight) }),
+    kind: "x",
+    size: "panel",
+    url: url || undefined,
+  }));
+
+  for (const cell of arrange(tiles).flat()) {
+    assert.ok(cell.tiles.length === 1 || cell.tiles.every(({ url }) => !url));
+  }
 });
 
 test("only a dark logo is inverted, and only in the dark theme", () => {
@@ -167,12 +195,13 @@ test("only a dark logo is inverted, and only in the dark theme", () => {
 
   assert.equal(icon.isDark, true);
   assert.equal(isDark(logo("#61dafb")), false);
-  assert.ok(drawChip("Next.js", "dark", { icon }).includes("invert"));
-  assert.ok(!drawChip("Next.js", "light", { icon }).includes("invert"));
+  const draw = drawChips({ chips: [{ icon, text: "Next.js" }], eyebrow: "Tools" });
+  assert.ok(draw("dark", 420, 0).body.includes("invert"));
+  assert.ok(!draw("light", 420, 0).body.includes("invert"));
 });
 
 test("the skyline draws real days only and marks a private day as hollow", () => {
-  const svg = drawSkyline(activity.contributions, "light");
+  const { body: svg } = drawSkyline(activity.contributions, "light");
 
   assert.equal(svg.match(/<g class="b /g)?.length, 2);
   assert.equal(svg.match(/class="ground"/g)?.length, 1);
@@ -188,4 +217,14 @@ test("the blob keeps its look for a day and its stylesheet is valid XML", () => 
   assert.ok(css.includes("@keyframes mo-blink"));
   assert.doesNotMatch(css, /<|&(?!(amp|lt|gt|quot);)/);
   assert.match(svg, /^<svg[^>]*xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+});
+
+test("a word that is too long for its tile is cut", () => {
+  const style = { fill: "#000", font: "label", size: 12.5 } as const;
+  const [line, ...rest] = wrapText("neetcode-submissions", 80, style, 1);
+
+  assert.equal(rest.length, 0);
+  assert.match(line, /^neetcode.*…$/);
+  assert.ok(measure(line, style) <= 80);
+  assert.deepEqual(wrapText("arX", 80, style, 1), ["arX"]);
 });

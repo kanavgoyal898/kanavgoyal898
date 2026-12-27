@@ -4,7 +4,8 @@ export type Theme = "dark" | "light";
 export const THEMES = {
   dark: {
     accent: "#7aad5a",
-    border: "#2e2b27",
+    background: "#34302b",
+    border: "#3a3631",
     foreground: "#f0ede8",
     muted: "#9a958c",
     other: "#8c8880",
@@ -14,7 +15,8 @@ export const THEMES = {
   },
   light: {
     accent: "#3d6b2a",
-    border: "#e8e4df",
+    background: "#ffffff",
+    border: "#dcd7d0",
     foreground: "#181818",
     muted: "#666660",
     other: "#8c8880",
