@@ -1,34 +1,80 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawActivity, drawLink } from "../src/components.ts";
-import { drawBlob } from "../src/drawings.ts";
-import { drawCell, LAYOUTS, type Tile, toRow } from "../src/layout.ts";
-import { fetchIcons, type Icons } from "../src/media.ts";
-import { getWeeks, link, renderReadme } from "../src/readme.ts";
+import { drawLink, drawLogos, getLogoColumns } from "../src/components.ts";
+import { drawBlob, drawSkyline } from "../src/drawings.ts";
+import { arrange, drawCell, LAYOUTS, type Tile } from "../src/layout.ts";
+import { isDark, type Media } from "../src/media.ts";
+import { link, renderReadme, toParagraphs } from "../src/readme.ts";
 import { measure, wrapText } from "../src/text.ts";
 import type { Activity, Content } from "../src/types.ts";
 
-const icon = { dark: "data:image/svg+xml;base64,DARK", light: "data:image/svg+xml;base64,LIGHT" };
-const icons: Icons = new Map([["fa-brands fa-linkedin", icon]]);
+const LOGO_URL = "https://icons.dev/cpp.svg";
+const toDataUri = (svg: string) => `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
+const media: Media = {
+  brandIcons: new Map(),
+  logos: new Map([[LOGO_URL, { data: "data:image/png;base64,LOGO" }]]),
+};
 const content: Content = {
-  socials: [
-    { name: "Github", URL: "https://github.com/me/" },
-    { className: "fa-brands fa-linkedin", name: "LinkedIn", URL: "https://linkedin.com/in/me" },
-    { name: "Empty" },
+  experiences: [
+    {
+      organization: "Optum",
+      roles: [{ current: true, location: "Bangalore", startMonth: 7, startYear: 2026, title: "Associate" }],
+      URL: "https://optum.com",
+    },
   ],
+  pages: [
+    { name: "Home", sections: [{ title: "On repeat", type: "profile" }] },
+    {
+      name: "Things I do",
+      sections: [
+        { title: "Jobs", type: "experiences" },
+        { title: "Built", type: "projects" },
+        { title: "Known", type: "skills" },
+        { title: "Pulse", type: "contributions" },
+      ],
+    },
+    {
+      name: "About",
+      sections: [
+        { title: "Awards", type: "awards" },
+        { title: "Certificates", type: "certificates" },
+        { title: "Education", type: "academics" },
+        { title: "From the future", type: "hologram" },
+      ],
+    },
+    { name: "Shelf", sections: [{ type: "pictures" }, { title: "Books", type: "books" }, { title: "Gearbox", type: "gears" }] },
+    { name: "Notes" },
+  ],
+  skills: [{ options: [{ imageURL: LOGO_URL, name: "C++" }, { name: "Maths" }], title: "Languages" }],
+  socials: [{ name: "Github", URL: "https://github.com/me" }, { name: "LinkedIn", URL: "https://linkedin.com/in/me" }],
+  song: { artist: "The 1975", title: "Somebody Else", URL: "https://open.spotify.com/track/1" },
   user: {
     city: "Bangalore",
+    content: "First one. Another.<br><br>\nSecond.",
     country: "India",
-    fullName: "Me & Co",
+    fullName: "Me",
     mails: [{ address: "me@x.dev" }],
-    resumeUrl: "https://cdn.dev/cv.pdf",
     title: "Engineer",
     username: "me",
   },
 };
-const activity: Activity = { contributions: Array.from({ length: 16 }, () => ({ count: 1 })), totalContributions: 1006 };
-const render = (changes: Partial<Content> = {}) => renderReadme({ activity, content: { ...content, ...changes }, icons, today: "2026-01-07" });
+const activity: Activity = {
+  contributions: [
+    { color: "", count: 0, date: "2026-01-04", isPadding: true, projects: [] },
+    { color: "", count: 4, date: "2026-01-05", projects: [{ count: 4, name: "me/dss" }] },
+    { color: "", count: 2, date: "2026-01-06", projects: [] },
+    { color: "", count: 0, date: "2026-01-07", projects: [] },
+  ],
+  hasProjects: true,
+  totalContributions: 1006,
+};
+const render = (changes: Partial<Content> = {}) =>
+  renderReadme({ activity, content: { ...content, ...changes }, media, today: "2026-01-07" });
+
+test("the biography becomes plain paragraphs", () => {
+  assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A & B"]);
+});
 
 test("a link drops an address that is not http", () => {
   assert.equal(link("x", "https://x.dev/?a=1&b=2"), '<a href="https://x.dev/?a=1&amp;b=2">x</a>');
@@ -36,27 +82,51 @@ test("a link drops an address that is not http", () => {
   assert.equal(link("x", undefined), "x");
 });
 
-test("the page has the profile, one row of links and the activity", () => {
+test("the page has its tiles in order: panels, links, the skyline and the other links", () => {
   const { readme } = render();
-  const parts = [...readme.matchAll(/(?:<a href="([^"]+)">)?<picture>.*?width="([^"]+)" alt="([^"]+)"/g)].map(([, url, size, alt]) => [alt, size, url]);
+  let position = 0;
 
-  assert.deepEqual(parts, [
-    ["Me &amp; Co, @me · Engineer · Bangalore, India", "100%", undefined],
-    ["Resume", `${100 / 3}%`, "https://cdn.dev/cv.pdf"],
-    ["LinkedIn", `${100 / 3}%`, "https://linkedin.com/in/me"],
-    ["Email", `${100 / 3}%`, "mailto:me@x.dev"],
-    ["1,006 contributions in the last year, one bar per week", "100%", undefined],
-  ]);
-  assert.ok(!readme.includes("undefined"));
+  for (const text of [
+    'alt="Me, @me, Engineer, Bangalore, India. First one. Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
+    '<a href="https://linkedin.com/in/me">',
+    'alt="LinkedIn"',
+    '<a href="mailto:me@x.dev">',
+    'alt="me@x.dev"',
+    '<a href="https://open.spotify.com/track/1">',
+    'alt="On repeat Somebody Else by The 1975"',
+    "1,006 contributions",
+  ]) {
+    const found = readme.indexOf(text, position);
+    assert.ok(found >= 0, `missing or out of order: ${text}`);
+    position = found;
+  }
+  assert.ok(!readme.includes('alt="Github"'), "the reader is already on GitHub");
 });
 
-test("a label from Site Settings replaces the default", () => {
-  assert.ok(render({ labels: { resume: "CV" } }).readme.includes('alt="CV"'));
+test("every other section stays on the site", () => {
+  const { readme } = render({ song: undefined });
+
+  for (const text of ["Another", "Second", "Built", "Awards", "Education", "From the future", "Shelf", "Notes", "On repeat", "undefined"]) {
+    assert.ok(!readme.includes(text), `should not include: ${text}`);
+  }
+});
+
+test("without a current role the latest one is shown", () => {
+  const roles = [{ endYear: 2025, startYear: 2024, title: "Intern" }, { endYear: 2023, startYear: 2022, title: "Tutor" }];
+  const { readme } = render({ experiences: [{ organization: "Lab", roles }] });
+
+  assert.ok(readme.includes("Intern, Lab, 2024 – 2025") && !readme.includes("Tutor"));
+});
+
+test("labels from Site Settings replace the defaults", () => {
+  const { readme } = render({ labels: { present: "Now" } });
+
+  assert.ok(readme.includes("Jul 2026 – Now"));
 });
 
 test("the page and the drawings match, and no drawing loads anything from outside", () => {
   const { drawings, readme } = render();
-  const used = new Set([...readme.matchAll(/assets\/([^"]+)/g)].map(([, file]) => file));
+  const used = new Set([...readme.matchAll(/assets\/([^" ]+)/g)].map(([, file]) => file));
 
   assert.deepEqual([...drawings.keys()].toSorted(), [...used].toSorted());
   for (const [file, svg] of drawings) {
@@ -64,44 +134,94 @@ test("the page and the drawings match, and no drawing loads anything from outsid
     assert.ok([...svg.matchAll(/href="#([^"]+)"/g)].every(([, id]) => defined.has(id)), `${file} uses a letter it does not define`);
     assert.doesNotMatch(svg, /href="(?!data:|#)|url\((?!#)|NaN|undefined/, file);
   }
+  const svgs = [...drawings.values()].join("");
+  assert.ok(svgs.includes("base64,LOGO"));
 });
 
-test("in every layout a row reaches both edges, with equal tiles and gaps", () => {
-  const tile: Tile = { alt: "", draw: (_, width) => ({ body: `<tile width="${width}"/>`, height: 50 }), kind: "x" };
+test("in every layout a row reaches both edges, with equal tiles, gaps and heights", () => {
+  const toTile = (alt: string, size: Tile["size"], height = 50): Tile => ({
+    alt,
+    draw: (_, width, minHeight) => ({ body: `<tile width="${width}"/>`, height: Math.max(height, minHeight) }),
+    kind: "x",
+    size,
+  });
+  const rows = arrange([
+    ...["a", "b", "c", "d", "e", "f"].map((name) => toTile(name, "link")),
+    toTile("wide", "full", 300),
+    toTile("tall", "panel", 400),
+    toTile("low", "panel", 180),
+  ]);
 
+  assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt).join("+"))), [
+    ["tall+low"],
+    ["a", "b", "c", "d"],
+    ["wide"],
+    ["e", "f"],
+  ]);
   for (const layout of LAYOUTS) {
-    const edges = toRow([tile, tile, tile, tile, tile]).map((cell, index) => {
-      const { body, width } = drawCell(cell, layout, "light");
-      const left = index * width + Number(body.match(/translate\(([\d.]+) 0\)/)?.[1] ?? 0);
-      return { left, right: left + Number(body.match(/<tile width="([\d.]+)"/)?.[1]) };
-    });
-    assert.equal(edges[0].left, 0);
-    assert.ok(Math.abs(edges[4].right - layout.width) < 0.01);
-    edges.slice(1).forEach(({ left }, index) => assert.ok(Math.abs(left - edges[index].right - layout.gap) < 0.01));
+    for (const row of rows.filter(({ length }) => length > 1)) {
+      const cells = row.map((cell) => drawCell(cell, layout, "light"));
+      const edges = cells.map(({ body, width }, index) => {
+        const left = index * width + Number(body.match(/^<g transform="translate\(([\d.]+) 0\)"><g/)?.[1] ?? 0);
+        return { left, right: left + Number(body.match(/<tile width="([\d.]+)"/)?.[1]) };
+      });
+      assert.equal(edges[0].left, 0);
+      assert.ok(Math.abs(edges[edges.length - 1].right - layout.width) < 0.01);
+      edges.slice(1).forEach(({ left }, index) => assert.ok(Math.abs(left - edges[index].right - layout.gap) < 0.01));
+      assert.equal(new Set(cells.map(({ height }) => height)).size, 1);
+    }
   }
 });
 
-test("a link shows only its icon where the name does not fit, and always its name without an icon", () => {
-  const countLetters = (width: number, icons?: typeof icon) => drawLink({ icons, text: "Instagram" })("light", width).body.match(/<use /g)?.length ?? 0;
+test("panels are side by side in a wide layout and below each other on a phone", () => {
+  const draw = (natural: number): Tile["draw"] => (_, __, minHeight) => ({ body: "", height: Math.max(natural, minHeight) });
+  const [[panels]] = arrange([400, 100, 100].map((height) => ({ alt: "", draw: draw(height), kind: "x", size: "panel" })));
+  const [phone, , wide] = LAYOUTS.map((layout) => drawCell(panels, layout, "light").height - layout.gap);
 
-  assert.equal(countLetters(159, icon), 9);
-  assert.equal(countLetters(55, icon), 0);
-  assert.ok(countLetters(55) > 0);
+  assert.equal(phone, 600 + 2 * LAYOUTS[0].gap);
+  assert.equal(wide, 400);
 });
 
-test("days become weeks, and the last week may be short", () => {
-  assert.deepEqual(getWeeks(activity.contributions), [7, 7, 2]);
+test("pictures are a percentage of the page, so they fill it in every window", () => {
+  const sizes = [...render().readme.matchAll(/<img [^>]*width="([\d.]+)%"/g)].map(([, size]) => Number(size));
+
+  assert.equal(sizes.length, render().readme.match(/<img /g)?.length);
+  assert.equal(sizes.reduce((sum, size) => sum + size, 0) % 100 < 0.01, true);
 });
 
-test("the bars are centered on one line and leave the same space on both sides", () => {
-  const { body } = drawActivity({ total: "9", unit: "x", weeks: [0, 4, 9] })("light", 844);
-  const bars = [...body.matchAll(/class="bar" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)].map((match) => match.slice(1).map(Number));
-  const middles = bars.map(([, y, , height]) => y + height / 2);
+test("a link has a shorter text and no arrow where the space is small", () => {
+  const draw = drawLink({ shortText: "Email", text: "a.long.address@example.com" });
+  const countLetters = (width: number) => draw("light", width, 0).body.match(/<use /g)?.length;
 
-  assert.equal(bars.length, 3);
-  assert.ok(Math.max(...middles) - Math.min(...middles) < 0.11);
-  assert.ok(Math.abs(bars[0][0] - (844 - bars[2][0] - bars[2][2])) < 0.05);
-  assert.ok(bars[0][3] < bars[1][3] && bars[1][3] < bars[2][3]);
+  assert.equal(countLetters(400), 26);
+  assert.equal(countLetters(146), 5);
+  assert.ok(draw("light", 400, 0).body.includes("<path"));
+  assert.ok(!draw("light", 70, 0).body.includes("<path"));
+});
+
+test("logos fill their rows", () => {
+  assert.equal(getLogoColumns(39, 372), 13);
+  assert.equal(getLogoColumns(12, 240), 6);
+});
+
+test("only a dark logo is inverted, and only in the dark theme", () => {
+  const logo = (color: string) =>
+    toDataUri(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 8"><circle cx="4" cy="4" r="4" fill="${color}"/></svg>`);
+  const icon = { data: logo("#000"), isDark: isDark(logo("#000")) };
+
+  assert.equal(icon.isDark, true);
+  assert.equal(isDark(logo("#61dafb")), false);
+  const draw = drawLogos({ logos: [icon] });
+  assert.ok(draw("dark", 420, 0).body.includes("invert"));
+  assert.ok(!draw("light", 420, 0).body.includes("invert"));
+});
+
+test("the skyline draws real days only and marks a private day as hollow", () => {
+  const { body: svg } = drawSkyline(activity.contributions, "light");
+
+  assert.equal(svg.match(/<g class="b /g)?.length, 2);
+  assert.equal(svg.match(/class="ground"/g)?.length, 1);
+  assert.match(svg, /class="b private"/);
 });
 
 test("the blob keeps its look for a day and its stylesheet is valid XML", () => {
@@ -123,18 +243,4 @@ test("a word that is too long for its tile is cut", () => {
   assert.match(line, /^neetcode.*…$/);
   assert.ok(measure(line, style) <= 80);
   assert.deepEqual(wrapText("arX", 80, style, 1), ["arX"]);
-});
-
-test("an icon that cannot be loaded stops the build, so the last good page stays", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
-
-  await assert.rejects(fetchIcons(content), /icon "fa-.*503/);
-});
-
-test("icons are painted in the text color of each theme", async (t) => {
-  t.mock.method(globalThis, "fetch", async () => new Response('<svg viewBox="0 0 1 1"/>'));
-  const { dark, light } = (await fetchIcons(content)).get("fa-brands fa-linkedin")!;
-
-  assert.notEqual(dark, light);
-  assert.match(Buffer.from(light.split(",")[1], "base64").toString(), /^<svg fill="#/);
 });
