@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { drawLogos, getLogoColumns } from "../src/components.ts";
+import { drawLink, drawLogos, getLogoColumns } from "../src/components.ts";
 import { drawBlob, drawSkyline } from "../src/drawings.ts";
-import { arrange, drawCell, type Layout, type Tile, WIDTHS } from "../src/layout.ts";
+import { arrange, drawCell, LAYOUTS, type Tile } from "../src/layout.ts";
 import { isDark, type Media } from "../src/media.ts";
 import { link, renderReadme, toParagraphs } from "../src/readme.ts";
 import { measure, wrapText } from "../src/text.ts";
@@ -87,8 +87,7 @@ test("the page has its tiles in order: panels, links, the skyline and the other 
   let position = 0;
 
   for (const text of [
-    'alt="Me, @me, Engineer, Bangalore, India. First one."',
-    'alt="Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
+    'alt="Me, @me, Engineer, Bangalore, India. First one. Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
     '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
     '<a href="mailto:me@x.dev">',
@@ -139,58 +138,70 @@ test("the page and the drawings match, and no drawing loads anything from outsid
   assert.ok(svgs.includes("base64,LOGO"));
 });
 
-test("every row reaches both edges, and its gaps are gaps of the four columns", () => {
-  const toTile = (alt: string, size: Tile["size"], height: number): Tile => ({
+test("in every layout a row reaches both edges, with equal tiles, gaps and heights", () => {
+  const toTile = (alt: string, size: Tile["size"], height = 50): Tile => ({
     alt,
-    draw: (_, __, minHeight) => ({ body: "", height: Math.max(height, minHeight) }),
+    draw: (_, width, minHeight) => ({ body: `<tile width="${width}"/>`, height: Math.max(height, minHeight) }),
     kind: "x",
     size,
   });
-  const toTiles = (name: string, size: Tile["size"], heights: number[]) => heights.map((height, index) => toTile(`${name}${index}`, size, height));
   const rows = arrange([
-    ...toTiles("link", "link", [50, 50, 50, 50, 50, 50]),
-    ...toTiles("wide", "full", [300]),
-    ...toTiles("panel", "panel", [400, 180, 190, 200]),
+    ...["a", "b", "c", "d", "e", "f"].map((name) => toTile(name, "link")),
+    toTile("wide", "full", 300),
+    toTile("tall", "panel", 400),
+    toTile("low", "panel", 180),
   ]);
 
   assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt).join("+"))), [
-    ["panel0", "panel1+panel2"],
-    ["panel3"],
-    ["link0", "link1", "link2", "link3"],
-    ["wide0"],
-    ["link4", "link5"],
+    ["tall+low"],
+    ["a", "b", "c", "d"],
+    ["wide"],
+    ["e", "f"],
   ]);
-  for (const row of rows) {
-    let x = 0;
-    for (const cell of row) {
-      assert.equal(x % ((WIDTHS.wide + 12) / 4), 0);
-      x += drawCell(cell, "wide", "light").width;
+  for (const layout of LAYOUTS) {
+    for (const row of rows.filter(({ length }) => length > 1)) {
+      const cells = row.map((cell) => drawCell(cell, layout, "light"));
+      const edges = cells.map(({ body, width }, index) => {
+        const left = index * width + Number(body.match(/^<g transform="translate\(([\d.]+) 0\)"><g/)?.[1] ?? 0);
+        return { left, right: left + Number(body.match(/<tile width="([\d.]+)"/)?.[1]) };
+      });
+      assert.equal(edges[0].left, 0);
+      assert.ok(Math.abs(edges[edges.length - 1].right - layout.width) < 0.01);
+      edges.slice(1).forEach(({ left }, index) => assert.ok(Math.abs(left - edges[index].right - layout.gap) < 0.01));
+      assert.equal(new Set(cells.map(({ height }) => height)).size, 1);
     }
-    assert.equal(x, WIDTHS.wide);
-    assert.equal(new Set(row.map(({ wide }) => wide.height)).size, 1);
-    const phone = row.reduce((sum, cell) => sum + drawCell(cell, "phone" satisfies Layout, "light").width, 0);
-    assert.equal(phone % WIDTHS.phone, 0);
   }
+});
+
+test("panels are side by side in a wide layout and below each other on a phone", () => {
+  const draw = (natural: number): Tile["draw"] => (_, __, minHeight) => ({ body: "", height: Math.max(natural, minHeight) });
+  const [[panels]] = arrange([400, 100, 100].map((height) => ({ alt: "", draw: draw(height), kind: "x", size: "panel" })));
+  const [phone, , wide] = LAYOUTS.map((layout) => drawCell(panels, layout, "light").height - layout.gap);
+
+  assert.equal(phone, 600 + 2 * LAYOUTS[0].gap);
+  assert.equal(wide, 400);
+});
+
+test("pictures are a percentage of the page, so they fill it in every window", () => {
+  const sizes = [...render().readme.matchAll(/<img [^>]*width="([\d.]+)%"/g)].map(([, size]) => Number(size));
+
+  assert.equal(sizes.length, render().readme.match(/<img /g)?.length);
+  assert.equal(sizes.reduce((sum, size) => sum + size, 0) % 100 < 0.01, true);
+});
+
+test("a link has a shorter text and no arrow where the space is small", () => {
+  const draw = drawLink({ shortText: "Email", text: "a.long.address@example.com" });
+  const countLetters = (width: number) => draw("light", width, 0).body.match(/<use /g)?.length;
+
+  assert.equal(countLetters(400), 26);
+  assert.equal(countLetters(146), 5);
+  assert.ok(draw("light", 400, 0).body.includes("<path"));
+  assert.ok(!draw("light", 70, 0).body.includes("<path"));
 });
 
 test("logos fill their rows", () => {
   assert.equal(getLogoColumns(39, 372), 13);
   assert.equal(getLogoColumns(12, 240), 6);
-});
-
-test("a tile with a link never shares its picture", () => {
-  const draw: Tile["draw"] = (_, __, minHeight) => ({ body: "", height: Math.max(100, minHeight) });
-  const tiles: Tile[] = ["", "", "https://x.dev", ""].map((url, index) => ({
-    alt: String(index),
-    draw: index ? draw : (_, __, minHeight) => ({ body: "", height: Math.max(900, minHeight) }),
-    kind: "x",
-    size: "panel",
-    url: url || undefined,
-  }));
-
-  for (const cell of arrange(tiles).flat()) {
-    assert.ok(cell.tiles.length === 1 || cell.tiles.every(({ url }) => !url));
-  }
 });
 
 test("only a dark logo is inverted, and only in the dark theme", () => {

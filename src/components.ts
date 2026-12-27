@@ -2,8 +2,8 @@ import { THEMES, type Theme } from "./colors.ts";
 import { defineGlyphs, drawLine, drawLines, measure, type TextStyle, wrapText } from "./text.ts";
 
 const RADIUS = 8;
-/** Tiles narrower than this are the ones for phones and the quarters of the page. */
-const NARROW = 300;
+/** Tiles narrower than this are the ones for phones and the halves of a tablet. */
+const NARROW = 320;
 
 export type Drawing = { body: string; css?: string; height: number };
 export type Icon = { data: string; isDark?: boolean };
@@ -11,8 +11,7 @@ export type Icon = { data: string; isDark?: boolean };
 export type Draw = (theme: Theme, width: number, minHeight: number) => Drawing;
 
 export function toSvg(width: number, { body, css, height }: Drawing) {
-  const [w, h] = [Math.ceil(width), Math.ceil(height)];
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${css ? `<style>${css}</style>` : ""}${defineGlyphs(body)}${body}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">${css ? `<style>${css}</style>` : ""}${defineGlyphs(body)}${body}</svg>`;
 }
 
 const getPadding = (width: number) => (width < NARROW ? 18 : 22);
@@ -49,11 +48,18 @@ export function drawProfile(
     const detail: TextStyle = { fill: muted, font: "label", size: 13 };
     const intro: TextStyle = { fill: foreground, font: "body", size: 14.5 };
     const introLines = wrapText(profile.intro ?? "", inner, intro);
-    const detailLines = wrapText(profile.details, inner, detail);
-    const below = name.size + 14 + detailLines.length * 18 + (introLines.length ? introLines.length * 21 + 10 : 0);
-    const height = Math.max(minHeight, 2 * padding + 100 + below);
+    const username = `@${profile.username}`;
+    const place = (details: string) => {
+      const detailLines = wrapText(details, inner, detail);
+      const below = name.size + 14 + detailLines.length * 18 + (introLines.length ? introLines.length * 21 + 10 : 0);
+      const height = Math.max(minHeight, 2 * padding + 100 + below);
+      return { blobSize: Math.min(inner * 0.75, height - 2 * padding - below - 6), detailLines, height };
+    };
+    // The username stands in the corner. Where the blob needs that space, it joins the details.
+    const beside = place(profile.details);
+    const isInCorner = beside.blobSize + 14 + measure(username, detail) <= inner;
+    const { blobSize, detailLines, height } = isInCorner ? beside : place(`${username} · ${profile.details}`);
     // The blob covers the middle 57% of its own picture.
-    const blobSize = Math.min(150, height - 2 * padding - below - 6);
     const box = blobSize / 0.57;
     const margin = box * 0.215;
     const introY = height - padding - 4 - (introLines.length - 1) * 21;
@@ -66,7 +72,7 @@ export function drawProfile(
           /^<svg/,
           `<svg x="${(padding - margin).toFixed(1)}" y="${(padding - margin).toFixed(1)}" width="${box.toFixed(1)}" height="${box.toFixed(1)}"`,
         ),
-        drawLine(`@${profile.username}`, width - padding, padding + 10, detail, "end"),
+        isInCorner ? drawLine(username, width - padding, padding + 10, detail, "end") : "",
         drawLine(profile.name, padding - 2, detailY - 26, name),
         drawLines(detailLines, padding, detailY, 18, detail),
         drawLines(introLines, padding, introY, 21, intro),
@@ -76,22 +82,35 @@ export function drawProfile(
   };
 }
 
-/** One line for a link: its icon, its text and an arrow. */
-export function drawLink({ icons, text }: { icons?: Record<Theme, Icon>; text: string }): Draw {
+/** An icon and a text. In a small tile the text is shorter, in the smallest one it stands below the icon. */
+export function drawLink({ icons, shortText, text }: { icons?: Record<Theme, Icon>; shortText: string; text: string }): Draw {
   return (theme, width, minHeight) => {
     const { foreground, muted, secondary } = THEMES[theme];
-    const padding = width < 160 ? 13 : 18;
+    const isTiny = width < 90;
+    const height = Math.max(minHeight, isTiny ? 58 : 52);
+    const surface = drawSurface(width, height, secondary);
+    if (isTiny) {
+      const style: TextStyle = { fill: foreground, font: "label", size: 10.5 };
+      const [label] = wrapText(shortText, width - 8, style, 1);
+      return {
+        body: `${surface}${icons ? drawIcon(icons[theme], width / 2 - 9, 11, 18, theme) : ""}${drawLine(label, width / 2, height - 12, style, "middle")}`,
+        height,
+      };
+    }
+    const isSmall = width < 160;
+    const padding = isSmall ? 13 : 18;
     const style: TextStyle = { fill: foreground, font: "label", size: 13 };
-    const height = Math.max(minHeight, 52);
     const left = padding + (icons ? 25 : 0);
-    const right = width - padding - 7;
+    const space = width - padding - left;
+    const arrowSpace = isSmall ? 0 : 15;
+    const shown = measure(text, style) + arrowSpace <= space ? text : shortText;
 
     return {
       body: [
-        drawSurface(width, height, secondary),
+        surface,
         icons ? drawIcon(icons[theme], padding, height / 2 - 8, 16, theme) : "",
-        drawLines(wrapText(text, right - 6 - left, style, 1), left, height / 2 + 4.6, 16, style),
-        drawArrow(right, height / 2 + 3.5, muted),
+        drawLines(wrapText(shown, space - arrowSpace, style, 1), left, height / 2 + 4.6, 16, style),
+        isSmall ? "" : drawArrow(width - padding - 7, height / 2 + 3.5, muted),
       ].join(""),
       height,
     };

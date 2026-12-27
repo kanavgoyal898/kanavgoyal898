@@ -1,81 +1,32 @@
 import type { Theme } from "./colors.ts";
 import type { Draw, Drawing } from "./components.ts";
 
-/**
- * The page has four columns and every tile spans one, two or all of them, so the gaps line up from top to bottom.
- * Panels take two columns. Links are short and take one, or more to fill their row.
- */
+/** Panels share one picture, because side by side on a desktop they are below each other on a phone. Links are small. */
 export type Tile = { alt: string; draw: Draw; kind: string; size: "full" | "link" | "panel"; url?: string };
-export type Layout = "phone" | "wide";
-type Placed = { gap: number; height: number; width: number };
-/** One picture: a tile, or several above each other. */
-export type Cell = Record<Layout, Placed> & { tiles: Tile[] };
+/** One picture. A row has count of them, each as wide as the others, so its size can be a percentage of the page. */
+export type Cell = { count: number; index: number; tiles: Tile[] };
+export type Layout = { gap: number; maxWindow?: number; width: number };
 
-const COLUMNS = 4;
-export const GAP = 12;
-/** The README column of a profile is 846 pixels wide on a desktop, and 278 on the smallest common phone. */
-export const WIDTHS: Record<Layout, number> = { phone: 276, wide: 844 };
+const LINKS_PER_ROW = 4;
+const MIN_WIDTH_FOR_COLUMNS = 480;
+// Pictures scale with the README column. Each layout is drawn at a width in the middle of the ones it is shown at, so
+// its text keeps a readable size. The last one is for every larger window.
+export const LAYOUTS: Layout[] = [
+  { gap: 8, maxWindow: 479, width: 310 },
+  { gap: 10, maxWindow: 1099, width: 520 },
+  { gap: 12, width: 844 },
+];
 // The height of a tile is the same in both themes.
 const ANY_THEME: Theme = "light";
 
-const getColumnsWidth = (layout: Layout, count: number, columns: number) => ((WIDTHS[layout] + GAP) / columns) * count - GAP;
-
-function getStackHeight(tiles: Tile[], width: number) {
-  return tiles.reduce((sum, tile) => sum + tile.draw(ANY_THEME, width, 0).height + GAP, -GAP);
-}
-
-/** Places cells side by side. spans add up to all the columns. */
-function toRow(stacks: Tile[][], spans: number[]): Cell[] {
-  const isPair = (index: number) => stacks[index][0].size === "link" && spans[index] === 1;
-  const measureStack = (index: number, width: number) => Math.ceil(getStackHeight(stacks[index], width));
-  const wideWidths = spans.map((span) => getColumnsWidth("wide", span, COLUMNS));
-  const wideHeight = Math.max(...stacks.map((_, index) => measureStack(index, wideWidths[index])));
-  let pairs = 0;
-
-  return stacks.map((tiles, index) => {
-    // On a phone a short link has half of the width and everything else has all of it.
-    const phoneWidth = getColumnsWidth("phone", 1, isPair(index) ? 2 : 1);
-    const isFirstOfPair = isPair(index) && pairs++ % 2 === 0;
-    return {
-      phone: { gap: isFirstOfPair ? GAP : 0, height: measureStack(index, phoneWidth), width: phoneWidth },
-      tiles,
-      wide: { gap: index < stacks.length - 1 ? GAP : 0, height: wideHeight, width: wideWidths[index] },
-    };
-  });
-}
-
-/** Rows of up to four. The first tiles of a shorter row are wider, so it still reaches the edge. */
-function toFilledRows(tiles: Tile[]) {
-  const SPANS = [[], [4], [2, 2], [2, 1, 1], [1, 1, 1, 1]];
+/** Rows of up to four links, without a single one at the end of several. */
+function toLinkRows(tiles: Tile[]) {
   const rows: Cell[][] = [];
   for (let start = 0; start < tiles.length; ) {
     const left = tiles.length - start;
-    // Five tiles are three and two, because a single one would be very wide.
-    const count = left === COLUMNS + 1 ? COLUMNS - 1 : Math.min(left, COLUMNS);
-    rows.push(toRow(tiles.slice(start, start + count).map((tile) => [tile]), SPANS[count]));
+    const count = left === LINKS_PER_ROW + 1 ? LINKS_PER_ROW - 1 : Math.min(left, LINKS_PER_ROW);
+    rows.push(tiles.slice(start, start + count).map((tile, index) => ({ count, index, tiles: [tile] })));
     start += count;
-  }
-  return rows;
-}
-
-/** Puts each panel beside as many of the next ones as come closest to its height. */
-function toPanelRows(tiles: Tile[]) {
-  const width = getColumnsWidth("wide", 2, COLUMNS);
-  const rows: Cell[][] = [];
-  for (let start = 0; start < tiles.length; ) {
-    const first = tiles[start];
-    const firstHeight = getStackHeight([first], width);
-    const stack: Tile[] = [];
-    for (const tile of tiles.slice(start + 1)) {
-      const height = getStackHeight([tile], width);
-      // A picture holds one link, so a tile with a link cannot share its picture.
-      if (stack.length && (tile.url || stack[0].url || getStackHeight(stack, width) + height / 2 > firstHeight)) {
-        break;
-      }
-      stack.push(tile);
-    }
-    rows.push(stack.length ? toRow([[first], stack], [2, 2]) : toRow([[first]], [COLUMNS]));
-    start += 1 + stack.length;
   }
   return rows;
 }
@@ -83,24 +34,47 @@ function toPanelRows(tiles: Tile[]) {
 /** Panels come first and the full tiles stand between two groups of links, which gives the page its rhythm. */
 export function arrange(tiles: Tile[]): Cell[][] {
   const pick = (size: Tile["size"]) => tiles.filter((tile) => tile.size === size);
-  const links = toFilledRows(pick("link"));
-  return [...toPanelRows(pick("panel")), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([[tile]], [COLUMNS])), ...links.slice(1)];
+  const toRow = (shown: Tile[]) => [{ count: 1, index: 0, tiles: shown }];
+  const panels = pick("panel");
+  const links = toLinkRows(pick("link"));
+  return [...(panels.length ? [toRow(panels)] : []), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([tile])), ...links.slice(1)];
 }
 
-/** The picture of a cell, with the gaps to its right and below it. */
-export function drawCell(cell: Cell, layout: Layout, theme: Theme): Drawing & { width: number } {
-  const { gap, height, width } = cell[layout];
-  const extra = (height - getStackHeight(cell.tiles, width)) / cell.tiles.length;
+/** Draws tiles below each other and spreads the spare height over them. */
+function drawStack(tiles: Tile[], theme: Theme, width: number, gap: number, minHeight = 0): Drawing {
+  const heights = tiles.map((tile) => tile.draw(ANY_THEME, width, 0).height);
+  const natural = heights.reduce((sum, height) => sum + height, (tiles.length - 1) * gap);
+  const extra = Math.max(0, minHeight - natural) / tiles.length;
   const css = new Set<string>();
   let y = 0;
-  const bodies = cell.tiles.map((tile) => {
-    const drawing = tile.draw(theme, width, tile.draw(ANY_THEME, width, 0).height + extra);
-    const body = y ? `<g transform="translate(0 ${y.toFixed(1)})">${drawing.body}</g>` : drawing.body;
+  const bodies = tiles.map((tile, index) => {
+    const drawing = tile.draw(theme, width, heights[index] + extra);
+    const body = `<g transform="translate(0 ${y.toFixed(1)})">${drawing.body}</g>`;
     if (drawing.css) {
       css.add(drawing.css);
     }
-    y += drawing.height + GAP;
+    y += drawing.height + gap;
     return body;
   });
-  return { body: bodies.join(""), css: [...css].join(""), height: height + GAP, width: width + gap };
+  return { body: bodies.join(""), css: [...css].join(""), height: y - gap };
+}
+
+/** The first tile beside all others, equally tall. */
+function drawColumns([first, ...others]: Tile[], theme: Theme, width: number, gap: number): Drawing {
+  const column = (width - gap) / 2;
+  const height = Math.max(drawStack([first], ANY_THEME, column, gap).height, drawStack(others, ANY_THEME, column, gap).height);
+  const left = drawStack([first], theme, column, gap, height);
+  const right = drawStack(others, theme, column, gap, height);
+  return { body: `${left.body}<g transform="translate(${column + gap} 0)">${right.body}</g>`, css: `${left.css}${right.css}`, height };
+}
+
+/** The picture of a cell. It holds its part of the gaps, so pictures stand side by side without space between them. */
+export function drawCell({ count, index, tiles }: Cell, { gap, width }: Layout, theme: Theme): Drawing & { width: number } {
+  const tileWidth = (width - (count - 1) * gap) / count;
+  const { body, css, height } =
+    tiles.length > 1 && width >= MIN_WIDTH_FOR_COLUMNS
+      ? drawColumns(tiles, theme, tileWidth, gap)
+      : drawStack(tiles, theme, tileWidth, gap);
+  const offset = (index * gap) / count;
+  return { body: offset ? `<g transform="translate(${offset} 0)">${body}</g>` : body, css, height: Math.ceil(height) + gap, width: width / count };
 }
