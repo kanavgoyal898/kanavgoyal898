@@ -15,7 +15,7 @@ const QUERY = `{
     sections[]{title, type}
   },
   "skills": *[_type == "skill"] | order(priority asc){title, "options": options[] | order(priority asc){name, imageURL}},
-  "socials": *[_type == "social"] | order(priority asc){className, name, URL},
+  "socials": *[_type == "social" && showOnReadme != false] | order(priority asc){className, name, URL},
   "song": *[_type == "song"] | order(_updatedAt desc)[0]{artist, className, title, URL},
   "user": *[_type == "user"] | order(_updatedAt desc)[0]{
     city, content, country, fullName, timeZone, title, username,
