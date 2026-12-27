@@ -55,6 +55,7 @@ const content: Content = {
     country: "India",
     fullName: "Me",
     mails: [{ address: "me@x.dev" }],
+    resumeUrl: "https://cdn.dev/resume.pdf",
     title: "Engineer",
     username: "me",
   },
@@ -94,11 +95,12 @@ test("the page has its tiles in order: panels, links, the skyline and the other 
     'alt="portfolio.dev"',
     '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
+    '<a href="https://cdn.dev/resume.pdf">',
+    "1,006 contributions",
     '<a href="mailto:me@x.dev">',
     'alt="me@x.dev"',
     '<a href="https://open.spotify.com/track/1">',
     'alt="On repeat Somebody Else by The 1975"',
-    "1,006 contributions",
   ]) {
     const found = readme.indexOf(text, position);
     assert.ok(found >= 0, `missing or out of order: ${text}`);
