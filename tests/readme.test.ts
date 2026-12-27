@@ -72,7 +72,7 @@ const activity: Activity = {
 // A phone shows the days in two halves, so there must be more than one week.
 const twoWeeks = [...activity.contributions, ...activity.contributions, ...activity.contributions];
 const render = (changes: Partial<Content> = {}) =>
-  renderReadme({ activity: { ...activity, contributions: twoWeeks }, content: { ...content, ...changes }, media, today: "2026-01-07" });
+  renderReadme({ activity: { ...activity, contributions: twoWeeks }, content: { ...content, ...changes }, media, siteUrl: "https://portfolio.dev", today: "2026-01-07" });
 
 test("the biography becomes plain paragraphs", () => {
   assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A & B"]);
@@ -90,6 +90,8 @@ test("the page has its tiles in order: panels, links, the skyline and the other 
 
   for (const text of [
     'alt="Me, @me, Engineer, Bangalore, India. First one. Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
+    '<a href="https://portfolio.dev">',
+    'alt="portfolio.dev"',
     '<a href="https://linkedin.com/in/me">',
     'alt="LinkedIn"',
     '<a href="mailto:me@x.dev">',
@@ -140,7 +142,7 @@ test("the page and the drawings match, and no drawing loads anything from outsid
   assert.ok(svgs.includes("base64,LOGO"));
 });
 
-test("in every layout a row reaches both edges, with equal tiles, gaps and heights", () => {
+test("in every layout a row reaches both edges, with equal gaps and heights, on the same four columns", () => {
   const toTile = (alt: string, size: Tile["size"], height = 50): Tile => ({
     alt,
     draw: (_, width, minHeight) => ({ body: `<tile width="${width}"/>`, height: Math.max(height, minHeight) }),
@@ -148,7 +150,7 @@ test("in every layout a row reaches both edges, with equal tiles, gaps and heigh
     size,
   });
   const rows = arrange([
-    ...["a", "b", "c", "d", "e", "f"].map((name) => toTile(name, "link")),
+    ...["a", "b", "c", "d", "e", "f", "g"].map((name, index) => toTile(name, "link", 50 + index)),
     toTile("wide", "full", 300),
     toTile("tall", "panel", 400),
     toTile("low", "panel", 180),
@@ -158,16 +160,20 @@ test("in every layout a row reaches both edges, with equal tiles, gaps and heigh
     ["tall+low"],
     ["a", "b", "c", "d"],
     ["wide"],
-    ["e", "f"],
+    ["e", "f", "g"],
   ]);
   for (const layout of LAYOUTS) {
     for (const row of rows.filter(({ length }) => length > 1)) {
       const cells = row.map((cell) => drawCell(cell, layout, "light"));
-      const edges = cells.map(({ body, width }, index) => {
-        const left = index * width + Number(body.match(/^<g transform="translate\(([\d.]+) 0\)"><g/)?.[1] ?? 0);
+      let x = 0;
+      const edges = cells.map(({ body, width }) => {
+        const left = x + Number(body.match(/^<g transform="translate\(([\d.]+) 0\)"><g/)?.[1] ?? 0);
+        x += width;
         return { left, right: left + Number(body.match(/<tile width="([\d.]+)"/)?.[1]) };
       });
       assert.equal(edges[0].left, 0);
+      const column = (layout.width + layout.gap) / 4;
+      assert.ok(edges.every(({ left }) => Math.abs(left / column - Math.round(left / column)) < 0.001));
       assert.ok(Math.abs(edges[edges.length - 1].right - layout.width) < 0.01);
       edges.slice(1).forEach(({ left }, index) => assert.ok(Math.abs(left - edges[index].right - layout.gap) < 0.01));
       assert.equal(new Set(cells.map(({ height }) => height)).size, 1);
