@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { drawActivity, drawLink } from "../src/components.ts";
 import { drawBlob } from "../src/drawings.ts";
 import { drawCell, LAYOUTS, type Tile, toRow } from "../src/layout.ts";
-import type { Icons } from "../src/media.ts";
+import { fetchIcons, type Icons } from "../src/media.ts";
 import { getWeeks, link, renderReadme } from "../src/readme.ts";
 import { measure, wrapText } from "../src/text.ts";
 import type { Activity, Content } from "../src/types.ts";
@@ -123,4 +123,18 @@ test("a word that is too long for its tile is cut", () => {
   assert.match(line, /^neetcode.*…$/);
   assert.ok(measure(line, style) <= 80);
   assert.deepEqual(wrapText("arX", 80, style, 1), ["arX"]);
+});
+
+test("an icon that cannot be loaded stops the build, so the last good page stays", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response("", { status: 503 }));
+
+  await assert.rejects(fetchIcons(content), /icon "fa-.*503/);
+});
+
+test("icons are painted in the text color of each theme", async (t) => {
+  t.mock.method(globalThis, "fetch", async () => new Response('<svg viewBox="0 0 1 1"/>'));
+  const { dark, light } = (await fetchIcons(content)).get("fa-brands fa-linkedin")!;
+
+  assert.notEqual(dark, light);
+  assert.match(Buffer.from(light.split(",")[1], "base64").toString(), /^<svg fill="#/);
 });

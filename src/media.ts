@@ -30,18 +30,18 @@ async function fetchIcon(className: string) {
   return Object.fromEntries(THEME_NAMES.map((theme) => [theme, paint(theme)])) as Record<Theme, string>;
 }
 
-/** An icon that fails is left out with a warning: its link then shows only text. */
+/** One icon that fails stops the build, because the last good page is better than a new one without icons. */
 export async function fetchIcons({ socials }: Content): Promise<Icons> {
   const classNames = new Set([...Object.values(LINK_ICONS), ...socials.flatMap(({ className }) => className || [])]);
-  const icons: Icons = new Map();
-  await Promise.all(
-    [...classNames].map(async (className) => {
-      try {
-        icons.set(className, await fetchIcon(className));
-      } catch (error) {
-        console.warn(`Left out the icon "${className}": ${error instanceof Error ? error.message : error}`);
-      }
-    }),
+  return new Map(
+    await Promise.all(
+      [...classNames].map(async (className) => {
+        try {
+          return [className, await fetchIcon(className)] as const;
+        } catch (error) {
+          throw new Error(`The icon "${className}" could not be loaded: ${error instanceof Error ? error.message : error}`);
+        }
+      }),
+    ),
   );
-  return icons;
 }
