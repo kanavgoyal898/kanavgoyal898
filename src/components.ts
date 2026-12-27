@@ -155,17 +155,10 @@ export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: st
 
 const LOGO = { maxColumns: 13, minPitch: 28, size: 18 };
 
-/** The number of columns that leaves the fewest places of the last row empty. */
+/** As few rows as fit, and no more columns than those rows need. */
 export function getLogoColumns(count: number, width: number) {
-  const max = Math.min(count, LOGO.maxColumns, Math.floor((width - LOGO.size) / LOGO.minPitch) + 1);
-  const getEmpty = (columns: number) => (columns - (count % columns)) % columns;
-  let best = max;
-  for (let columns = max; columns > max / 2; columns--) {
-    if (getEmpty(columns) < getEmpty(best)) {
-      best = columns;
-    }
-  }
-  return best;
+  const max = Math.min(LOGO.maxColumns, Math.floor((width - LOGO.size) / LOGO.minPitch) + 1);
+  return Math.ceil(count / Math.ceil(count / max));
 }
 
 export function drawLogos({ eyebrow, logos }: { eyebrow?: string; logos: Icon[] }): Draw {
@@ -187,14 +180,25 @@ export function drawLogos({ eyebrow, logos }: { eyebrow?: string; logos: Icon[] 
   };
 }
 
-const NARROW_WEEKS = 26;
+type Skyline = Drawing & { getFloor: (x: number) => number; getRoof: (fromX: number, toX?: number) => number; width: number };
 
-/** The year as a skyline below its total. A narrow tile shows the last half of it, because a year would be tiny. */
+/** How far the second skyline must be below the first, so its roofs stay clear of the month names above them. */
+function getOffset(first: Skyline, second: Skyline) {
+  const step = 10;
+  let offset = 0;
+  for (let x = 0; x < second.width; x += step) {
+    // A building is up to two steps wide.
+    offset = Math.max(offset, first.getFloor(x + step) - second.getRoof(x, x + 3 * step));
+  }
+  return offset;
+}
+
+/** The year as a skyline with its total. On a phone it is two skylines, one per half, because a whole year would be tiny. */
 export function drawActivity(
   { caption, eyebrow, skyline, total, unit }: {
     caption: string;
     eyebrow?: string;
-    skyline: (theme: Theme, weeks?: number) => Drawing & { width: number };
+    skyline: (theme: Theme, half?: 0 | 1) => Skyline;
     total: string;
     unit: string;
   },
@@ -206,26 +210,28 @@ export function drawActivity(
     const isNarrow = width < NARROW;
     const number: TextStyle = { fill: foreground, font: "title", size: 48, tracking: -0.04 };
     const text: TextStyle = { fill: muted, font: "label", size: 13 };
-    const city = skyline(theme, isNarrow ? NARROW_WEEKS : undefined);
-    const scale = inner / city.width;
-    const captionLines = isNarrow ? wrapText("The last six months", inner, text) : wrapText(caption, 320, text);
-    const eyebrowWidth = isNarrow ? inner : inner - Math.max(...captionLines.map((line) => measure(line, text))) - 20;
-    const numberY = padding + (eyebrow ? 66 : 36);
-    const beside = padding + measure(total, number) + 12;
-    // Clear of the comma in the number, which hangs below the line.
-    const top = numberY + (isNarrow ? 60 : 30);
-    const height = Math.max(minHeight, top + city.height * scale + padding - (isNarrow ? 4 : 12));
+    const [city, ...others] = isNarrow ? [skyline(theme, 0), skyline(theme, 1)] : [skyline(theme)];
+    const scale = inner / Math.max(city.width, ...others.map(({ width }) => width));
+    // The skyline runs from the top left to the bottom right. The count and the caption stand in the other two corners.
+    const right = width - padding;
+    const numberY = padding + 34;
+    const unitY = numberY + 24;
+    const countWidth = Math.max(measure(total, number), measure(unit, text));
+    const roof = city.getRoof((inner - countWidth) / scale) * scale;
+    const top = Math.max(padding + (eyebrow ? 24 : 0), unitY + 18 - roof);
+    const captionLines = wrapText(caption, isNarrow ? 170 : inner, text);
+    const offsets = others.map((other) => getOffset(city, other) + 6);
+    const bottom = Math.max(city.height, ...others.map((other, index) => offsets[index] + other.height));
+    const height = Math.max(minHeight, top + bottom * scale + padding + (isNarrow ? 22 : -12));
 
     return {
       body: [
         drawSurface(width, height, secondary),
-        eyebrow ? drawEyebrow(eyebrow, padding, eyebrowWidth, muted) : "",
-        drawLine(total, padding, numberY, number),
-        isNarrow
-          ? drawLines([unit, ...captionLines], padding, numberY + 26, 18, text)
-          : drawLine(unit, beside, numberY, { ...text, size: 15 }) +
-            captionLines.map((line, index) => drawLine(line, width - padding, padding + 10 + index * 18, text, "end")).join(""),
-        `<g transform="translate(${padding} ${top}) scale(${scale.toFixed(4)})">${city.body}</g>`,
+        eyebrow ? drawEyebrow(eyebrow, padding, inner - measure(total, number) - 20, muted) : "",
+        `<g transform="translate(${padding} ${top.toFixed(1)}) scale(${scale.toFixed(4)})">${city.body}${others.map((other, index) => `<g transform="translate(0 ${offsets[index].toFixed(1)})">${other.body}</g>`).join("")}</g>`,
+        drawLine(total, right, numberY, number, "end"),
+        drawLine(unit, right, unitY, text, "end"),
+        drawLines(captionLines, padding, height - padding - 2 - (captionLines.length - 1) * 18, 18, text),
       ].join(""),
       css: city.css,
       height,

@@ -3,7 +3,7 @@ export const MAX_BUILDING_HEIGHT = 80;
 const MIN_BUILDING_HEIGHT = 5;
 // Screen offset of one step along each ground axis. Weeks run right, days run toward the viewer.
 // Flatter than on the portfolio, so the skyline fills its tile.
-const WEEK_STEP = { x: 10, y: 1 };
+const WEEK_STEP = { x: 10, y: 2 };
 const DAY_STEP = { x: -6, y: 5 };
 const BUILDING_INSET = 0.1;
 const MARKER_DAY_OFFSET = 0.9;
@@ -31,9 +31,8 @@ export function getBuildingHeight(count: number, maxCount: number) {
   return MIN_BUILDING_HEIGHT + (MAX_BUILDING_HEIGHT - MIN_BUILDING_HEIGHT) * Math.sqrt(count / maxCount);
 }
 
-export function getSkyline(counts: number[], daysPerWeek: number) {
+export function getSkyline(counts: number[], daysPerWeek: number, maxCount = Math.max(...counts)) {
   const columns = Math.ceil(counts.length / daysPerWeek);
-  const maxCount = Math.max(...counts);
   const origin = {
     x: PADDING.left - daysPerWeek * DAY_STEP.x,
     y: PADDING.top + MAX_BUILDING_HEIGHT,

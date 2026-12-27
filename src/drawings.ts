@@ -30,6 +30,7 @@ export function drawBlob(username: string, day: string) {
 
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC" });
 const RISE_SPREAD_S = 1.6;
+const WEEK_WIDTH = 10;
 
 /** Whether private work led a day, for each day. */
 function getPrivateDays(days: Contribution[]) {
@@ -41,15 +42,16 @@ export function hasPrivateDay(days: Contribution[]) {
   return getPrivateDays(days).includes(true);
 }
 
-/** The last weeks of the year, or all of it. */
-export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.ceil(year.length / DAYS_PER_WEEK)) {
+/** The year, or one half of it. Both halves have the same scale. */
+export function drawSkyline(year: Contribution[], theme: Theme, half?: 0 | 1) {
   const { accent, border, muted, other } = THEMES[theme];
-  const start = Math.max(0, Math.ceil(year.length / DAYS_PER_WEEK) - weeks) * DAYS_PER_WEEK;
-  const days = year.slice(start);
+  const middle = Math.ceil(year.length / DAYS_PER_WEEK / 2) * DAYS_PER_WEEK;
+  const days = half === undefined ? year : half ? year.slice(middle) : year.slice(0, middle);
   const privateDays = getPrivateDays(days);
   const { buildings, getMarkerPosition, height, top, width } = getSkyline(
     days.map(({ count }) => count),
     DAYS_PER_WEEK,
+    Math.max(...year.map(({ count }) => count)),
   );
   const label: TextStyle = { fill: muted, font: "body", size: 10.5 };
   const styles = [
@@ -84,6 +86,16 @@ export function drawSkyline(year: Contribution[], theme: Theme, weeks = Math.cei
     // The drawing starts at the highest roof.
     body: `<g transform="translate(0 ${(-top).toFixed(1)})">${labels.join("")}${city.join("")}</g>`,
     css: styles.join(""),
+    /** The lower end of the month names at x. */
+    getFloor: (x: number) => getMarkerPosition(Math.max(0, x / WEEK_WIDTH)).y + 14 - top,
+    /** The highest roof between two places. */
+    getRoof: (fromX: number, toX = Infinity) => {
+      const roofs = buildings.filter(({ right }) => {
+        const x = Number(right.split(",")[0]);
+        return x >= fromX && x <= toX;
+      });
+      return Math.min(height, ...roofs.map(({ roofY }) => roofY)) - top;
+    },
     height: height - top,
     width,
   };
