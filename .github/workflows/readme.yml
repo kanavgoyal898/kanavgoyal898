@@ -1,7 +1,9 @@
 name: README
 
 on:
-  # The only way to refresh the README: Actions > README > Run workflow.
+  schedule:
+    # 05:30 in India. GitHub may start it some minutes late.
+    - cron: "0 0 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -32,7 +34,7 @@ jobs:
 
   update:
     needs: test
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
