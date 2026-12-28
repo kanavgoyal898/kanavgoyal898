@@ -42,14 +42,16 @@ function setUp(t: TestContext) {
     return git("rev-parse", "HEAD");
   };
   const remote = (...args: string[]) => run(join(root, "origin.git"), args);
-  const brokenMktemp = () => {
+  // A git that fails at one step and otherwise works.
+  const breakGit = (step: string) => {
     const bin = join(root, "bin");
+    const real = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
     mkdirSync(bin);
-    writeFileSync(join(bin, "mktemp"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
-    return bin;
+    writeFileSync(join(bin, "git"), `#!/bin/sh\n[ "$1" = "${step}" ] && exit 1\nexec "${real}" "$@"\n`, { mode: 0o755 });
+    return { PATH: `${bin}:${process.env.PATH}` };
   };
   return {
-    brokenMktemp,
+    breakGit,
     commit,
     git,
     publish: (extra = {}) => spawnSync("bash", [SCRIPT], { cwd: work, encoding: "utf8", env: { ...env, ...extra } }),
@@ -160,8 +162,8 @@ test("a replay that fails stops before the push", (t) => {
   repo.commit(BOT, "chore: update README", { "README.md": "v2" });
   const tip = repo.commit(OWNER, "feat: two (#2)", { "code.ts": "2" });
 
-  // Without a temporary folder the replay cannot build its tree.
-  const result = repo.publish({ PATH: `${repo.brokenMktemp()}:${process.env.PATH}` });
+  // Going on after this step would publish a merge without its README and drawings.
+  const result = repo.publish(repo.breakGit("update-index"));
 
   assert.notEqual(result.status, 0);
   assert.equal(repo.remote("rev-parse", "main"), tip);
