@@ -1,8 +1,11 @@
 import type { Theme } from "./colors.ts";
 import type { Draw, Drawing } from "./components.ts";
 
-/** Panels share one picture, because side by side on a desktop they are below each other on a phone. Links are small. */
-export type Tile = { alt: string; draw: Draw; kind: string; size: "full" | "link" | "panel"; url?: string };
+/**
+ * Panels share one picture, because side by side on a desktop they are below each other on a phone. Links are small.
+ * Banners and full tiles have a row of their own: a banner below the panels, a full tile between the links.
+ */
+export type Tile = { alt: string; draw: Draw; kind: string; size: "banner" | "full" | "link" | "panel"; url?: string };
 /** One picture. It spans some columns of its row, so its size can be a percentage of the page. */
 export type Cell = { columns: number; row: Cell[]; span: number; start: number; tiles: Tile[] };
 type Layout = { gap: number; maxWindow?: number; width: number };
@@ -46,12 +49,13 @@ function toLinkRows(tiles: Tile[]) {
   return rows;
 }
 
-/** Panels come first and the full tiles stand between two groups of links, which gives the page its rhythm. */
+/** Panels and banners come first and the full tiles stand between two groups of links, which gives the page its rhythm. */
 export function arrange(tiles: Tile[]): Cell[][] {
   const pick = (size: Tile["size"]) => tiles.filter((tile) => tile.size === size);
   const panels = pick("panel");
   const links = toLinkRows(pick("link"));
-  return [...(panels.length ? [toRow([panels], [1])] : []), ...links.slice(0, 1), ...pick("full").map((tile) => toRow([[tile]], [1])), ...links.slice(1)];
+  const toRows = (size: Tile["size"]) => pick(size).map((tile) => toRow([[tile]], [1]));
+  return [...(panels.length ? [toRow([panels], [1])] : []), ...toRows("banner"), ...links.slice(0, 1), ...toRows("full"), ...links.slice(1)];
 }
 
 /** Draws tiles below each other and spreads the spare height over them. */
