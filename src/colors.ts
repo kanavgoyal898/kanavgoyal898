@@ -22,10 +22,10 @@ export const THEMES = {
 export const THEME_NAMES = ["dark", "light"] as const;
 const HUE_SEED = 31;
 
-export function hash(text: string, seed = HUE_SEED) {
+export function hash(text: string) {
   let value = 0;
   for (const character of text) {
-    value = Math.imul(seed, value) + character.charCodeAt(0);
+    value = Math.imul(HUE_SEED, value) + character.charCodeAt(0);
   }
   return Math.abs(value);
 }

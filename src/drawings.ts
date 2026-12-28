@@ -4,7 +4,6 @@ import { blobatar } from "blobatar";
 
 import { hash, THEMES, type Theme } from "./colors.ts";
 import { escape } from "./html.ts";
-import { getDayCategories, PRIVATE_CATEGORY } from "./projects.ts";
 import { getSkyline } from "./skyline.ts";
 import { drawLine, type TextStyle } from "./text.ts";
 import type { Contribution } from "./types.ts";
@@ -32,14 +31,15 @@ const MONTH = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC"
 const RISE_SPREAD_S = 1.6;
 const WEEK_WIDTH = 10;
 
-/** Whether private work led a day, for each day. */
-function getPrivateDays(days: Contribution[]) {
-  const { categories } = getDayCategories(days, 0);
-  return days.map(({ count }, index) => count > 0 && (categories[index] ?? PRIVATE_CATEGORY) === PRIVATE_CATEGORY);
+/** Whether a day has more private contributions than its busiest public project has. */
+function isPrivateDay({ count, projects }: Contribution) {
+  const counts = projects.map((project) => project.count);
+  const publicCount = counts.reduce((sum, value) => sum + value, 0);
+  return count - publicCount > Math.max(0, ...counts);
 }
 
 export function hasPrivateDay(days: Contribution[]) {
-  return getPrivateDays(days).includes(true);
+  return days.some(isPrivateDay);
 }
 
 /** The year, or one half of it. Both halves have the same scale. */
@@ -47,7 +47,6 @@ export function drawSkyline(year: Contribution[], theme: Theme, half?: 0 | 1) {
   const { accent, border, muted, other } = THEMES[theme];
   const middle = Math.ceil(year.length / DAYS_PER_WEEK / 2) * DAYS_PER_WEEK;
   const days = half === undefined ? year : half ? year.slice(middle) : year.slice(0, middle);
-  const privateDays = getPrivateDays(days);
   const { buildings, getMarkerPosition, height, top, width } = getSkyline(
     days.map(({ count }) => count),
     DAYS_PER_WEEK,
@@ -69,7 +68,8 @@ export function drawSkyline(year: Contribution[], theme: Theme, half?: 0 | 1) {
     const { x, y } = getMarkerPosition(index / DAYS_PER_WEEK);
     return drawLine(MONTH.format(new Date(date)), x, y + 10, label, "middle");
   });
-  const city = days.flatMap(({ count, isPadding }, index) => {
+  const city = days.flatMap((day, index) => {
+    const { count, isPadding } = day;
     if (isPadding) {
       return [];
     }
@@ -77,7 +77,7 @@ export function drawSkyline(year: Contribution[], theme: Theme, half?: 0 | 1) {
     if (!count) {
       return `<polygon class="ground" points="${roof}"/>`;
     }
-    const slot = privateDays[index] ? "private" : "public";
+    const slot = isPrivateDay(day) ? "private" : "public";
     const delay = ((index / days.length) * RISE_SPREAD_S).toFixed(2);
     return `<g class="b ${slot}" style="animation-delay:${delay}s"><polygon class="l" points="${left}"/><polygon class="r" points="${right}"/><polygon class="t" points="${roof}"/></g>`;
   });

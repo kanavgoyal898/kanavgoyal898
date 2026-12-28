@@ -54,11 +54,11 @@ async function fetchLogo(url: string): Promise<Icon> {
 }
 
 async function fetchBrandIcon(className: string) {
-  const icon = parseBrandIcon(className);
-  if (!icon) {
+  const url = parseBrandIcon(className);
+  if (!url) {
     throw new UnusableFileError(`"${className}" is not a Font Awesome class.`);
   }
-  const svg = await (await download(icon.url)).text();
+  const svg = await (await download(url)).text();
   const paint = (theme: Theme): Icon => {
     return { data: toDataUri("image/svg+xml", svg.replace("<svg ", `<svg fill="${THEMES[theme].foreground}" `)) };
   };
