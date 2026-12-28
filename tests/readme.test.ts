@@ -87,12 +87,14 @@ test("a link drops an address that is not http", () => {
   assert.equal(link("x", undefined), "x");
 });
 
-test("the page has its tiles in order: panels, links, the skyline and the other links", () => {
+test("the page has its tiles in order: panels, the role, links, the skyline and the other links", () => {
   const { readme } = render();
   let position = 0;
 
   for (const text of [
-    'alt="Me, @me, Engineer, Bangalore, India. First one. Associate, Optum, Jul 2026 – Present, Bangalore. Known: C++"',
+    'alt="Me, @me, Engineer, Bangalore, India. First one. Known: C++"',
+    '<a href="https://optum.com">',
+    'alt="Associate, Optum, Jul 2026 – Present, Bangalore"',
     '<a href="https://portfolio.dev">',
     'alt="portfolio.dev"',
     '<a href="https://linkedin.com/in/me">',
@@ -156,12 +158,14 @@ test("in every layout a row reaches both edges, with equal gaps and heights, on 
   const rows = arrange([
     ...["a", "b", "c", "d", "e", "f", "g"].map((name, index) => toTile(name, "link", 50 + index)),
     toTile("wide", "full", 300),
+    toTile("job", "banner", 130),
     toTile("tall", "panel", 400),
     toTile("low", "panel", 180),
   ]);
 
   assert.deepEqual(rows.map((row) => row.map((cell) => cell.tiles.map(({ alt }) => alt).join("+"))), [
     ["tall+low"],
+    ["job"],
     ["a", "b", "c", "d"],
     ["wide"],
     ["e", "f", "g"],
@@ -438,4 +442,34 @@ test("the text leaves out a section that is not on the site", () => {
 
   assert.doesNotMatch(readme, /## (Experience|Skills|GitHub activity)|undefined/);
   assert.match(readme, /## Links/);
+});
+
+test("a role shows an arrow only when it links to its organization", () => {
+  const roles = content.experiences[0].roles;
+  const draw = (hasLink: boolean) => drawRole({ hasLink, meta: ["2026"], organization: "Lab", title: "Intern" })("light", 844, 0).body;
+
+  assert.ok(draw(true).includes("<path") && !draw(false).includes("<path"));
+  assert.doesNotMatch(hideComments(render({ experiences: [{ organization: "Lab", roles }] }).readme), /<a [^>]*><picture>(?:(?!<\/picture>).)*alt="Associate, Lab/);
+});
+
+test("logos in a tall tile are spread evenly instead of in rows far apart", () => {
+  const logos = Array.from({ length: 39 }, () => ({ data: "data:," }));
+  const countPlaces = (minHeight: number) => {
+    const { body } = drawLogos({ eyebrow: "Skills", logos })("light", 416, minHeight);
+    const places = [...body.matchAll(/<image [^>]*x="([\d.]+)" y="([\d.]+)"/g)].map(([, x, y]) => [Number(x), Number(y)]);
+    const [xs, ys] = [0, 1].map((axis) => [...new Set(places.map((place) => place[axis]))].toSorted((a, b) => a - b));
+    return { columns: xs.length, stepX: xs[1] - xs[0], stepY: ys[1] - ys[0] };
+  };
+
+  assert.equal(countPlaces(0).columns, 13);
+  const { stepX, stepY } = countPlaces(294);
+  assert.ok(stepY / stepX < 1.25 && stepX / stepY < 1.25, `${stepX} by ${stepY}`);
+});
+
+test("a role with an address that cannot be a link looks like one without an address", () => {
+  const { organization, roles } = content.experiences[0];
+  const withUrl = (URL?: string) => hideComments(render({ experiences: [{ organization, roles, URL }] }).readme);
+
+  assert.equal(withUrl("optum.com"), withUrl(undefined));
+  assert.notEqual(withUrl("https://optum.com"), withUrl(undefined));
 });

@@ -46,9 +46,12 @@ export function toParagraphs(html = "") {
     .filter(Boolean);
 }
 
-/** Wraps finished HTML in a link. Only web and mail addresses are let through. */
+/** Only web and mail addresses are let through. */
+const isLinkable = (url?: string): url is string => /^(https?:\/\/|mailto:)/i.test(url ?? "");
+
+/** Wraps finished HTML in a link. */
 export function link(html: string, url?: string) {
-  return url && /^(https?:\/\/|mailto:)/i.test(url) ? `<a href="${escape(url)}">${html}</a>` : html;
+  return isLinkable(url) ? `<a href="${escape(url)}">${html}</a>` : html;
 }
 
 function getProfileTiles({ content: { socials, song, user }, labels, media, section, siteUrl, today }: Context): Tile[] {
@@ -98,14 +101,15 @@ function getRoleMeta(role: Role, labels: SiteLabels) {
   return [period, role.location].filter((text): text is string => Boolean(text));
 }
 
-function getRoleTile(role: Role, organization: string, { labels, section }: Context): Tile {
+function getRoleTile({ organization, role, url }: ReturnType<typeof getRoles>[number], { labels, section }: Context): Tile {
   const meta = getRoleMeta(role, labels);
 
   return {
     alt: joinText([role.title, organization, ...meta]),
-    draw: drawRole({ eyebrow: section.title, isCurrent: role.current, meta, organization, title: role.title }),
+    draw: drawRole({ eyebrow: section.title, hasLink: isLinkable(url), isCurrent: role.current, meta, organization, title: role.title }),
     kind: "role",
-    size: "panel",
+    size: "banner",
+    url,
   };
 }
 
@@ -115,7 +119,7 @@ function getTime({ endMonth = 0, endYear = 0 }: Role) {
 }
 
 function getRoles({ experiences }: Content) {
-  return experiences.filter(({ organization }) => organization).flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
+  return experiences.filter(({ organization }) => organization).flatMap(({ organization, roles = [], URL }) => roles.filter(({ title }) => title).map((role) => ({ organization, role, url: URL })));
 }
 
 /** The current roles, or the latest one. */
@@ -123,7 +127,7 @@ function getRoleTiles(context: Context): Tile[] {
   const roles = getRoles(context.content);
   const current = roles.filter(({ role }) => role.current);
   const newest = roles.toSorted((a, b) => getTime(b.role) - getTime(a.role)).slice(0, 1);
-  return (current.length ? current : newest).map(({ organization, role }) => getRoleTile(role, organization, context));
+  return (current.length ? current : newest).map((role) => getRoleTile(role, context));
 }
 
 function getActivityTiles({ activity: { contributions, totalContributions }, section }: Context): Tile[] {

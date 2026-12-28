@@ -119,7 +119,7 @@ export function drawLink({ icons, shortText, text }: { icons?: Record<Theme, Ico
   };
 }
 
-export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: string[]; organization: string; title: string }): Draw {
+export function drawRole(role: { eyebrow?: string; hasLink?: boolean; isCurrent?: boolean; meta: string[]; organization: string; title: string }): Draw {
   return (theme, width, minHeight) => {
     const { accent, foreground, muted, secondary } = THEMES[theme];
     const padding = getPadding(width);
@@ -139,7 +139,8 @@ export function drawRole(role: { eyebrow?: string; isCurrent?: boolean; meta: st
     return {
       body: [
         drawSurface(width, height, secondary),
-        role.eyebrow ? drawEyebrow(role.eyebrow, padding, inner, muted) : "",
+        role.eyebrow ? drawEyebrow(role.eyebrow, padding, inner - 20, muted) : "",
+        role.hasLink ? drawArrow(width - padding - 7, padding + 9, muted) : "",
         drawLines(headingLines, padding, titleY - 25 - (headingLines.length - 1) * 26, 26, heading),
         role.isCurrent
           ? `<g transform="translate(${padding + 5} ${titleY - 5})"><circle class="ping" r="4" fill="${accent}"/><circle r="4" fill="${accent}"/></g>`
@@ -166,12 +167,18 @@ export function drawLogos({ eyebrow, logos }: { eyebrow?: string; logos: Icon[] 
     const { muted, secondary } = THEMES[theme];
     const padding = getPadding(width);
     const inner = width - 2 * padding;
-    const columns = getLogoColumns(logos.length, inner);
-    const rows = Math.ceil(logos.length / columns);
+    const maxColumns = getLogoColumns(logos.length, inner);
     const top = padding + (eyebrow ? 28 : 0);
-    const height = Math.max(minHeight, top + (rows - 1) * 34 + LOGO.size + padding);
-    const pitchX = (inner - LOGO.size) / Math.max(1, columns - 1);
-    const pitchY = (height - top - padding - LOGO.size) / Math.max(1, rows - 1);
+    const height = Math.max(minHeight, top + (Math.ceil(logos.length / maxColumns) - 1) * 34 + LOGO.size + padding);
+    const grids = Array.from({ length: maxColumns }, (_, index) => {
+      const columns = maxColumns - index;
+      const rows = Math.ceil(logos.length / columns);
+      const pitchX = (inner - LOGO.size) / Math.max(1, columns - 1);
+      const pitchY = (height - top - padding - LOGO.size) / Math.max(1, rows - 1);
+      return { columns, difference: Math.abs(pitchX - pitchY), pitchX, pitchY };
+    });
+    // In a tall tile fewer columns keep the logos as far apart across as down.
+    const { columns, pitchX, pitchY } = grids.reduce((best, grid) => (grid.difference < best.difference ? grid : best));
     const drawn = logos.map((logo, index) =>
       drawIcon(logo, padding + (index % columns) * pitchX, top + Math.floor(index / columns) * pitchY, LOGO.size, theme, true),
     );
