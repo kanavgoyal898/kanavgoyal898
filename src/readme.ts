@@ -46,9 +46,12 @@ export function toParagraphs(html = "") {
     .filter(Boolean);
 }
 
-/** Wraps finished HTML in a link. Only web and mail addresses are let through. */
+/** Only web and mail addresses are let through. */
+const isLinkable = (url?: string): url is string => /^(https?:\/\/|mailto:)/i.test(url ?? "");
+
+/** Wraps finished HTML in a link. */
 export function link(html: string, url?: string) {
-  return url && /^(https?:\/\/|mailto:)/i.test(url) ? `<a href="${escape(url)}">${html}</a>` : html;
+  return isLinkable(url) ? `<a href="${escape(url)}">${html}</a>` : html;
 }
 
 function getProfileTiles({ content: { socials, song, user }, labels, media, section, siteUrl, today }: Context): Tile[] {
@@ -103,7 +106,7 @@ function getRoleTile({ organization, role, url }: ReturnType<typeof getRoles>[nu
 
   return {
     alt: joinText([role.title, organization, ...meta]),
-    draw: drawRole({ eyebrow: section.title, hasLink: Boolean(url), isCurrent: role.current, meta, organization, title: role.title }),
+    draw: drawRole({ eyebrow: section.title, hasLink: isLinkable(url), isCurrent: role.current, meta, organization, title: role.title }),
     kind: "role",
     size: "banner",
     url,

@@ -465,3 +465,11 @@ test("logos in a tall tile are spread evenly instead of in rows far apart", () =
   const { stepX, stepY } = countPlaces(294);
   assert.ok(stepY / stepX < 1.25 && stepX / stepY < 1.25, `${stepX} by ${stepY}`);
 });
+
+test("a role with an address that cannot be a link looks like one without an address", () => {
+  const { organization, roles } = content.experiences[0];
+  const withUrl = (URL?: string) => hideComments(render({ experiences: [{ organization, roles, URL }] }).readme);
+
+  assert.equal(withUrl("optum.com"), withUrl(undefined));
+  assert.notEqual(withUrl("https://optum.com"), withUrl(undefined));
+});
