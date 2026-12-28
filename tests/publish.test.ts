@@ -168,3 +168,16 @@ test("a replay that fails stops before the push", (t) => {
   assert.notEqual(result.status, 0);
   assert.equal(repo.remote("rev-parse", "main"), tip);
 });
+
+test("a commit under the bot's name that changes code is kept", (t) => {
+  const repo = setUp(t);
+  repo.commit(OWNER, "feat: one (#1)", { "README.md": "v1", "code.ts": "1" });
+  const code = repo.commit(BOT, "chore: update README", { "README.md": "v2", "code.ts": "2" });
+  repo.write({ "README.md": "v3" });
+
+  const result = repo.publish();
+
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(repo.remote("rev-parse", "main~1"), code);
+  assert.equal(repo.remote("show", "--format=", "--name-only", "main"), "README.md");
+});

@@ -10,7 +10,11 @@ GENERATED=(README.md assets)
 
 # Bash turns errexit off inside $(...), so each function called that way turns it on again.
 
-is_bot() { [[ "$(git log -1 --format=%ae "$1")" == "$BOT_EMAIL" ]]; }
+# Anyone can commit under the bot's address, so a commit that changes anything else is kept.
+is_bot() {
+  [[ "$(git log -1 --format=%ae "$1")" == "$BOT_EMAIL" ]] &&
+    git diff --quiet "$1^" "$1" -- . "${GENERATED[@]/#/:(exclude)}"
+}
 
 # Prints the tree for commit $1 on the new parent $2. The bot only changes generated files, so
 # those come from the new parent, unless the commit changed them itself. This cannot conflict.
