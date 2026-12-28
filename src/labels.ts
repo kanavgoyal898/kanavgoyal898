@@ -1,22 +1,9 @@
 import type { SiteLabels } from "./types";
 
-// Neutral wording for every label an author has not set in the siteSettings document.
-export const DEFAULT_LABELS: SiteLabels = {
-  contact: "Contact",
-  emptyPage: "Coming Soon",
-  footer: "Colophon",
-  liveLink: "Preview",
-  notFoundLink: "Back to home",
-  notFoundMessage: "This page may have moved, or it never existed.",
-  notFoundTitle: "Page not found",
+// Neutral wording for the labels of this page that an author has not set in the siteSettings document.
+const DEFAULT_LABELS: SiteLabels = {
   present: "Present",
   resume: "Resume",
-  rights: "All rights reserved.",
-  score: "Score",
-  sourceLink: "Source Code",
-  statusCurrent: "Reading",
-  statusDone: "Completed",
-  statusPlanned: "Wishlist",
 };
 
 export function resolveLabels(labels?: Partial<SiteLabels> | null): SiteLabels {

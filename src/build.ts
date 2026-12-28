@@ -19,7 +19,7 @@ const QUERY = `{
   "song": *[_type == "song"] | order(_updatedAt desc)[0]{artist, className, title, URL},
   "user": *[_type == "user"] | order(_updatedAt desc)[0]{
     city, content, country, fullName, timeZone, title, username,
-    "mails": mails[] | order(priority asc){address, type},
+    "mails": mails[] | order(priority asc){address},
     "resumeUrl": resume.asset->url
   }
 }`;

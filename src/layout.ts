@@ -5,7 +5,7 @@ import type { Draw, Drawing } from "./components.ts";
 export type Tile = { alt: string; draw: Draw; kind: string; size: "full" | "link" | "panel"; url?: string };
 /** One picture. It spans some columns of its row, so its size can be a percentage of the page. */
 export type Cell = { columns: number; row: Cell[]; span: number; start: number; tiles: Tile[] };
-export type Layout = { gap: number; maxWindow?: number; width: number };
+type Layout = { gap: number; maxWindow?: number; width: number };
 
 const LINKS_PER_ROW = 4;
 const MIN_WIDTH_FOR_COLUMNS = 480;

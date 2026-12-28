@@ -13,19 +13,15 @@ const ICON_NAME = /^fa-([a-z0-9-]+)$/;
 // Sizes and effects of the Font Awesome stylesheet. They mean nothing without it.
 const UTILITY_CLASS = /^fa-(fw|2xs|xs|sm|lg|xl|2xl|\d+x|spin|pulse|inverse|border)$/;
 
-/** Splits a class such as "fa-brands fa-github text-success" into the icon file and the remaining classes. */
+/** The address of the icon file for a class such as "fa-brands fa-github text-success". */
 export function parseBrandIcon(className?: string) {
   const classes = className?.split(/\s+/).filter(Boolean) ?? [];
   const style = classes.find((name) => Object.hasOwn(STYLE_FOLDERS, name));
-  const others = classes.filter((name) => !Object.hasOwn(STYLE_FOLDERS, name) && !UTILITY_CLASS.test(name));
-  const icon = others.find((name) => ICON_NAME.test(name));
+  const icon = classes.find((name) => !Object.hasOwn(STYLE_FOLDERS, name) && !UTILITY_CLASS.test(name) && ICON_NAME.test(name));
 
   if (!icon) {
     return null;
   }
 
-  return {
-    className: others.filter((name) => name !== icon).join(" "),
-    url: `${ICON_BASE_URL}/${style ? STYLE_FOLDERS[style] : DEFAULT_FOLDER}/${icon.replace(ICON_NAME, "$1")}.svg`,
-  };
+  return `${ICON_BASE_URL}/${style ? STYLE_FOLDERS[style] : DEFAULT_FOLDER}/${icon.replace(ICON_NAME, "$1")}.svg`;
 }
