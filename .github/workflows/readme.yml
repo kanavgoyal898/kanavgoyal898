@@ -43,19 +43,12 @@ jobs:
         with:
           # A run that waited for another one starts from what that one pushed.
           ref: main
+          # src/publish.sh looks for bot commits in the whole history.
+          fetch-depth: 0
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - run: npm ci
       - run: npm run build
-      - name: Commit what changed
-        run: |
-          git add README.md assets
-          if git diff --cached --quiet; then
-            echo "Nothing changed."
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git commit -m "chore: update README"
-          git push
+      - name: Publish the page as the only bot commit, on top of the last merge
+        run: bash src/publish.sh
