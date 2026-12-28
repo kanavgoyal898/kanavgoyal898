@@ -74,6 +74,8 @@ const activity: Activity = {
 const twoWeeks = [...activity.contributions, ...activity.contributions, ...activity.contributions];
 const render = (changes: Partial<Content> = {}) =>
   renderReadme({ activity: { ...activity, contributions: twoWeeks }, content: { ...content, ...changes }, media, siteUrl: "https://portfolio.dev", today: "2026-01-07" });
+/** The README as GitHub shows it: without comments. */
+const hideComments = (readme: string) => readme.replace(/<!--[\s\S]*?-->/g, "");
 
 test("the biography becomes plain paragraphs", () => {
   assert.deepEqual(toParagraphs("One <i>two</i>.\n<br><br>\nA &amp; B"), ["One two.", "A & B"]);
@@ -110,7 +112,7 @@ test("the page has its tiles in order: panels, links, the skyline and the other 
 });
 
 test("every other section stays on the site", () => {
-  const { readme } = render({ song: undefined });
+  const readme = hideComments(render({ song: undefined }).readme);
 
   for (const text of ["Another", "Second", "Built", "Awards", "Education", "From the future", "Shelf", "Notes", "On repeat", "undefined"]) {
     assert.ok(!readme.includes(text), `should not include: ${text}`);
@@ -119,7 +121,7 @@ test("every other section stays on the site", () => {
 
 test("without a current role the latest one is shown", () => {
   const roles = [{ endYear: 2025, startYear: 2024, title: "Intern" }, { endYear: 2023, startYear: 2022, title: "Tutor" }];
-  const { readme } = render({ experiences: [{ organization: "Lab", roles }] });
+  const readme = hideComments(render({ experiences: [{ organization: "Lab", roles }] }).readme);
 
   assert.ok(readme.includes("Intern, Lab, 2024 – 2025") && !readme.includes("Tutor"));
 });
@@ -376,4 +378,64 @@ test("a phone shows every day of the year in two halves with the same scale", ()
     drawActivity({ caption: "c", skyline: (theme, half) => drawSkyline(year, theme, half), total: "9", unit: "u" })("light", width, 0).body;
   assert.equal(count(draw(310)), year.length);
   assert.equal(count(draw(844)), year.length);
+});
+
+test("a comment at the end repeats the profile as text, with what the page leaves out", () => {
+  const roles = [...content.experiences[0].roles!, { endYear: 2025, startYear: 2024, title: "Intern" }];
+  const { readme } = render({ experiences: [{ ...content.experiences[0], roles }] });
+
+  assert.ok(
+    readme.endsWith(`</p>
+
+<!--
+# Me (@me)
+
+Engineer, Bangalore, India
+
+First one. Another.
+
+Second.
+
+## Experience
+
+- Associate, Optum, Jul 2026 – Present, Bangalore
+- Intern, Optum, 2024 – 2025
+
+## Skills
+
+- Languages: C++, Maths
+
+## GitHub activity
+
+1,006 contributions in the last year
+
+## Links
+
+- Portfolio: https://portfolio.dev
+- Github: https://github.com/me
+- LinkedIn: https://linkedin.com/in/me
+- Resume: https://cdn.dev/resume.pdf
+- Email: me@x.dev
+- On repeat Somebody Else by The 1975: https://open.spotify.com/track/1
+-->
+`),
+    readme.slice(readme.lastIndexOf("<!--")),
+  );
+});
+
+test("text from Sanity cannot end the comment and show up on the page", () => {
+  const visible = hideComments(render().readme);
+
+  for (const end of ["-->", "--!>", "--&gt;"]) {
+    const { readme } = render({ user: { ...content.user!, content: `First one. A ${end} B` } });
+    assert.equal(hideComments(readme), visible, end);
+    assert.equal(readme.match(/--!?>/g)?.length, 2, end);
+  }
+});
+
+test("the text leaves out a section that is not on the site", () => {
+  const { readme } = render({ pages: [{ name: "Home", sections: [{ type: "profile" }] }] });
+
+  assert.doesNotMatch(readme, /## (Experience|Skills|GitHub activity)|undefined/);
+  assert.match(readme, /## Links/);
 });

@@ -9,6 +9,7 @@ import { arrange, type Cell, drawCell, LAYOUTS, type Tile } from "./layout.ts";
 import { LINK_ICONS, type Media } from "./media.ts";
 import type { Activity, Content, Role, Section, SiteLabels } from "./types.ts";
 
+const ACTIVITY_UNIT = "contributions in the last year";
 const GITHUB_URL = "https://github.com";
 const HASH_LENGTH = 10;
 const MONTH_YEAR = new Intl.DateTimeFormat("en-US", { month: "short", timeZone: "UTC", year: "numeric" });
@@ -89,11 +90,16 @@ function formatMonth(year?: number, month?: number) {
   return month ? MONTH_YEAR.format(Date.UTC(year, month - 1)) : String(year);
 }
 
-function getRoleTile(role: Role, organization: string, { labels, section }: Context): Tile {
+/** The period and the place of a role. */
+function getRoleMeta(role: Role, labels: SiteLabels) {
   const start = formatMonth(role.startYear, role.startMonth);
   const end = role.current ? labels.present : formatMonth(role.endYear, role.endMonth);
   const period = [...new Set([start, end])].filter(Boolean).join(" – ");
-  const meta = [period, role.location].filter((text): text is string => Boolean(text));
+  return [period, role.location].filter((text): text is string => Boolean(text));
+}
+
+function getRoleTile(role: Role, organization: string, { labels, section }: Context): Tile {
+  const meta = getRoleMeta(role, labels);
 
   return {
     alt: joinText([role.title, organization, ...meta]),
@@ -108,9 +114,13 @@ function getTime({ endMonth = 0, endYear = 0 }: Role) {
   return endYear * 12 + endMonth;
 }
 
+function getRoles({ experiences }: Content) {
+  return experiences.filter(({ organization }) => organization).flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
+}
+
 /** The current roles, or the latest one. */
 function getRoleTiles(context: Context): Tile[] {
-  const roles = context.content.experiences.filter(({ organization }) => organization).flatMap(({ organization, roles = [] }) => roles.filter(({ title }) => title).map((role) => ({ organization, role })));
+  const roles = getRoles(context.content);
   const current = roles.filter(({ role }) => role.current);
   const newest = roles.toSorted((a, b) => getTime(b.role) - getTime(a.role)).slice(0, 1);
   return (current.length ? current : newest).map(({ organization, role }) => getRoleTile(role, organization, context));
@@ -118,7 +128,7 @@ function getRoleTiles(context: Context): Tile[] {
 
 function getActivityTiles({ activity: { contributions, totalContributions }, section }: Context): Tile[] {
   const total = totalContributions.toLocaleString("en-US");
-  const unit = "contributions in the last year";
+  const unit = ACTIVITY_UNIT;
   const caption = `One building per day.${hasPrivateDay(contributions) ? " Hollow ones are private." : ""}`;
 
   return [
@@ -161,6 +171,40 @@ const SECTIONS: Record<string, (context: Context) => Tile[]> = {
   skills: getSkillTiles,
 };
 
+/**
+ * The profile as Markdown in a comment. The page is made of pictures, so this is what a program that reads the file
+ * gets. GitHub does not show it.
+ */
+function renderText({ activity, content, siteUrl }: Input, labels: SiteLabels) {
+  const { pages, skills, socials, song, user } = content;
+  const { city, content: biography, country, fullName, mails = [], resumeUrl, title, username } = user!;
+  const sections = new Map(pages.flatMap(({ sections = [] }) => sections.map((section) => [section.type, section])));
+  const toList = (heading: string, items: string[]) => (items.length ? [`## ${heading}`, items.map((item) => `- ${item}`).join("\n")] : []);
+  const roles = getRoles(content).map(({ organization, role }) => joinText([role.title, organization, ...getRoleMeta(role, labels)]));
+  const skillGroups = skills
+    .filter(({ options }) => options?.length)
+    .map(({ options = [], title }) => joinText([title, joinText(options.map(({ name }) => name))], ": "));
+  const links = [
+    { name: "Portfolio", url: siteUrl },
+    ...socials.map(({ name, URL }) => ({ name, url: URL })),
+    { name: labels.resume, url: resumeUrl },
+    ...mails.map(({ address }) => ({ name: "Email", url: address })),
+    { name: song?.title && joinText([sections.get("profile")?.title, song.title, song.artist && `by ${song.artist}`], " "), url: song?.URL },
+  ];
+
+  const text = [
+    `# ${fullName} (@${username})`,
+    joinText([title, city, country]),
+    ...toParagraphs(biography),
+    ...(sections.has("experiences") ? toList("Experience", roles) : []),
+    ...(sections.has("skills") ? toList("Skills", skillGroups) : []),
+    ...(sections.has("contributions") ? ["## GitHub activity", `${activity.totalContributions.toLocaleString("en-US")} ${ACTIVITY_UNIT}`] : []),
+    ...toList("Links", links.filter(({ name, url }) => name && url).map(({ name, url }) => `${name}: ${url}`)),
+  ];
+  // Text that ends the comment would show the rest of it on the page.
+  return `<!--\n${joinText(text, "\n\n").replace(/--(!?)>/g, "--$1&gt;")}\n-->`;
+}
+
 export function renderReadme(input: Input) {
   const labels = resolveLabels(input.content.labels);
   const drawings = new Map<string, string>();
@@ -201,5 +245,5 @@ export function renderReadme(input: Input) {
   // One paragraph without any space inside, because a space would push the tiles apart.
   const grid = arrange(tiles).flat().map(renderCell).join("");
 
-  return { drawings, readme: `${NOTICE}\n\n<p align="center">${grid}</p>\n` };
+  return { drawings, readme: `${NOTICE}\n\n<p align="center">${grid}</p>\n\n${renderText(input, labels)}\n` };
 }
